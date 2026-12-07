@@ -11,6 +11,12 @@ type Module interface {
 	Run(ctx context.Context, manager *ModuleManager) error
 }
 
+// SetupModule is an optional lifecycle interface for configuring a module
+// before any registered module enters Run.
+type SetupModule interface {
+	Setup(ctx context.Context, manager *ModuleManager) error
+}
+
 // ModuleManager provides concurrent access to the application's registrations.
 type ModuleManager struct {
 	modules map[string]Module

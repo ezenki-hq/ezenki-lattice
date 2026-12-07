@@ -4,11 +4,15 @@ Lattice Core runs application modules concurrently and gives them a shared regis
 
 ## Modules and discovery
 
-A module implements one method.
+A module implements `Run` and can optionally implement `Setup`.
 
 ```go
 type Module interface {
     Run(ctx context.Context, manager *ModuleManager) error
+}
+
+type SetupModule interface {
+    Setup(ctx context.Context, manager *ModuleManager) error
 }
 ```
 
@@ -22,7 +26,11 @@ Concurrent registry reads are safe. Both map-returning methods preserve the orig
 
 ## Lifecycle
 
-Every registered module runs in its own goroutine. A module can discover its peers as soon as it runs. Modules initialize resources and coordinate readiness themselves. They also own synchronization, resource management, and graceful shutdown. Observe `ctx.Done()` and return once cleanup is complete.
+`RunLattice` validates all registrations and creates the shared registry before calling any `Setup` method. Setup methods run sequentially in unspecified order, and can discover every registered module. Modules must not depend on setup order. Use Setup to register models, handlers, and other configuration.
+
+If Setup returns an error while the shared context is active, startup stops and the returned error identifies the module and wraps the original error. If the parent context is cancelled before or during Setup, no Run method starts. Lattice waits for an active Setup method to return. Applications with no Setup methods retain the existing behavior of receiving an already-cancelled context in Run.
+
+After every Setup method succeeds, every registered module runs in its own goroutine. Modules can discover resources registered during Setup. Modules own synchronization, resource management, and graceful shutdown. Observe `ctx.Done()` and return once cleanup is complete.
 
 A module can return `nil` while Lattice continues running. This also applies when every module returns `nil` or the registry is empty. Cancel the parent context to end a normal run. A parent deadline has the same effect. `RunLattice` waits for every module to finish and returns `nil` when parent cancellation initiates shutdown, even if cleanup reports an error.
 

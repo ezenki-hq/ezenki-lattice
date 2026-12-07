@@ -1,0 +1,134 @@
+# Lattice Data
+
+The Data module gives Lattice modules access to a configured GORM database and a registry of model definitions. Models are ordinary GORM-compatible Go structs. Register them during `Setup`, then discover their definitions and use GORM during `Run`.
+
+## Installation and checkout development
+
+This repository keeps Core and Data as independent Go modules. In this checkout, `data/go.mod` replaces the Core module with `../core`. An application that uses these checkout modules can add matching replacements in its own `go.mod`:
+
+```go
+replace github.com/ezenki-hq/ezenki-lattice/core => ../ezenki-lattice/core
+replace github.com/ezenki-hq/ezenki-lattice/data => ../ezenki-lattice/data
+```
+
+Published application dependencies need a published, resolvable Core version. Data does not choose a database driver. The application opens GORM with its chosen driver and owns migrations, connection lifetime, and provisioning.
+
+## Model definitions
+
+`data.New(db)` validates and retains a configured `*gorm.DB`. The returned `data.Module` implements Core's `Run` interface and can be discovered by its public interface. It initializes an empty model registry at construction so other modules can register definitions in Setup, independent of Setup order.
+
+`AddModels` takes a map of unique registration keys to struct values or non-nil pointers to structs. It parses each type through GORM using the configured database's naming strategy. Duplicate keys, unsupported model values, and schema errors return descriptive errors. A failed batch does not add any models. Use `GetModel` for one definition, `GetModels` for a copy of the registry, and `FindModelsByInterface` to discover models by a consumer-defined interface. Interface discovery considers both value and pointer receiver methods. Returned maps are independent copies.
+
+`ModelDefinition` exposes its key, underlying Go struct type, and GORM schema. GORM and custom tags remain available in schema field reflection metadata. The schema pointer is shared metadata and should be treated as read-only.
+
+Each definition can create a fresh `*T` with `New` and a `*[]T` query destination with `NewSlice`. `GetValue`, `SetValue`, `GetValues`, and `SetValues` address fields by Go field names. Reads accept values or non-nil pointers. Writes require a non-nil pointer. Helpers include mapped embedded fields, including pointer embeds, and preserve the underlying model type and hooks. They expose raw Go values. GORM applies its configured serializers and field permissions when executing database operations. Invalid instances, unknown fields, and incompatible values return errors. `SetValues` validates the full input before it changes the model.
+
+## Example
+
+This example opens and migrates SQLite in application code. The registrar discovers Data during Setup and adds a standard Go struct. The client discovers the same Data module during Run and performs both typed and dynamic GORM operations.
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+
+	"github.com/ezenki-hq/ezenki-lattice/core"
+	"github.com/ezenki-hq/ezenki-lattice/data"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+)
+
+type Article struct {
+	ID    uint
+	Title string `gorm:"uniqueIndex" admin:"label=Title"`
+}
+
+type articleRegistrar struct{}
+
+func (*articleRegistrar) Setup(_ context.Context, manager *core.ModuleManager) error {
+	for _, module := range manager.FindModules[data.Module]() {
+		return module.AddModels(map[string]any{"articles": Article{}})
+	}
+	return errors.New("data module is missing")
+}
+
+func (*articleRegistrar) Run(ctx context.Context, _ *core.ModuleManager) error {
+	<-ctx.Done()
+	return nil
+}
+
+type client struct{ cancel context.CancelFunc }
+
+func (c *client) Run(_ context.Context, manager *core.ModuleManager) error {
+	var module data.Module
+	for _, found := range manager.FindModules[data.Module]() {
+		module = found
+		break
+	}
+	if module == nil {
+		return errors.New("data module is missing")
+	}
+	db := module.GetDB()
+	if err := db.Create(&Article{Title: "typed"}).Error; err != nil {
+		return err
+	}
+	definition, ok := module.GetModel("articles")
+	if !ok {
+		return errors.New("article model is missing")
+	}
+	article := definition.New().(*Article)
+	if err := definition.SetValues(article, map[string]any{"Title": "dynamic"}); err != nil {
+		return err
+	}
+	if err := db.Create(article).Error; err != nil {
+		return err
+	}
+	rows := definition.NewSlice().(*[]Article)
+	if err := db.Find(rows).Error; err != nil {
+		return err
+	}
+	for _, article := range *rows {
+		fmt.Println(article.Title)
+	}
+	c.cancel()
+	return nil
+}
+
+func main() {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := db.AutoMigrate(&Article{}); err != nil {
+		log.Fatal(err)
+	}
+	dataModule, err := data.New(db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := core.RunLattice(ctx, map[string]core.Module{
+		"data": dataModule, "registrar": &articleRegistrar{}, "client": &client{cancel: cancel},
+	}); err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+The example prints the typed and dynamic titles, one per line.
+
+## Tests
+
+From this directory, run:
+
+```sh
+gofmt -w .
+go test ./...
+go test -race ./...
+go vet ./...
+```
