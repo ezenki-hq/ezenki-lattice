@@ -49,21 +49,21 @@ type Article struct {
 
 type articleRegistrar struct{}
 
-func (*articleRegistrar) Setup(_ context.Context, manager *core.ModuleManager) error {
+func (*articleRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
 	for _, module := range manager.FindModules[data.Module]() {
 		return module.AddModels(map[string]any{"articles": Article{}})
 	}
 	return errors.New("data module is missing")
 }
 
-func (*articleRegistrar) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (*articleRegistrar) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
 
 type client struct{ cancel context.CancelFunc }
 
-func (c *client) Run(_ context.Context, manager *core.ModuleManager) error {
+func (c *client) Run(_ context.Context, manager *core.ModuleManager, _ string) error {
 	var module data.Module
 	for _, found := range manager.FindModules[data.Module]() {
 		module = found

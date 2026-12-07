@@ -8,11 +8,11 @@ A module implements `Run` and can optionally implement `Setup`.
 
 ```go
 type Module interface {
-    Run(ctx context.Context, manager *ModuleManager) error
+    Run(ctx context.Context, manager *ModuleManager, key string) error
 }
 
 type SetupModule interface {
-    Setup(ctx context.Context, manager *ModuleManager) error
+    Setup(ctx context.Context, manager *ModuleManager, key string) error
 }
 ```
 
@@ -27,6 +27,8 @@ Concurrent registry reads are safe. Both map-returning methods preserve the orig
 ## Lifecycle
 
 `RunLattice` validates all registrations and creates the shared registry before calling any `Setup` method. Setup methods run sequentially in unspecified order, and can discover every registered module. Modules must not depend on setup order. Use Setup to register models, handlers, and other configuration.
+
+Lattice passes each callback the registration key associated with that module instance. A module registered under multiple keys receives a callback for each key.
 
 If Setup returns an error while the shared context is active, startup stops and the returned error identifies the module and wraps the original error. If the parent context is cancelled before or during Setup, no Run method starts. Lattice waits for an active Setup method to return. Applications with no Setup methods retain the existing behavior of receiving an already-cancelled context in Run.
 
@@ -60,14 +62,14 @@ type greeting struct{ message string }
 
 func (g *greeting) Greeting() string { return g.message }
 
-func (g *greeting) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (g *greeting) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
 
 type client struct{ stop context.CancelFunc }
 
-func (c *client) Run(_ context.Context, manager *core.ModuleManager) error {
+func (c *client) Run(_ context.Context, manager *core.ModuleManager, _ string) error {
 	greeter, ok := manager.FindModules[Greeter]()["greeting"]
 	if !ok {
 		return errors.New("greeting module is missing")

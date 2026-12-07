@@ -132,7 +132,7 @@ func cloneMap[K comparable, V any](values map[K]V) map[K]V {
 	return result
 }
 
-func (m *module) Run(ctx context.Context, manager *core.ModuleManager) error {
+func (m *module) Run(ctx context.Context, manager *core.ModuleManager, _ string) error {
 	if ctx.Err() != nil {
 		return nil
 	}

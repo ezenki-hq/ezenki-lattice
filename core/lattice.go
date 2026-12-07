@@ -33,7 +33,7 @@ func RunLattice(ctx context.Context, modules map[string]Module) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if err := setup.Setup(ctx, manager); err != nil {
+		if err := setup.Setup(ctx, manager, key); err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
@@ -53,7 +53,7 @@ func RunLattice(ctx context.Context, modules map[string]Module) error {
 	var failure error
 	for key, module := range manager.modules {
 		workers.Go(func() {
-			err := module.Run(ctx, manager)
+			err := module.Run(ctx, manager, key)
 			if err == nil {
 				return
 			}

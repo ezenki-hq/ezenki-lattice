@@ -36,11 +36,13 @@ func (p *discoveredRoutes) GetEndpointKeys() []string { return []string{"route"}
 func (p *discoveredRoutes) RegisterRoutes(_ huma.API, router chi.Router) {
 	router.Get("/found", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 }
-func (p *discoveredRoutes) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (p *discoveredRoutes) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
-func (p *discoveredRoutes) Setup(context.Context, *core.ModuleManager) error { return nil }
+func (p *discoveredRoutes) Setup(_ context.Context, _ *core.ModuleManager, _ string) error {
+	return nil
+}
 
 func TestRunDiscoversProviders(t *testing.T) {
 	address := freeAddress(t)
@@ -85,7 +87,7 @@ func TestRunMappedConfiguration(t *testing.T) {
 	}
 	defer occupied.Close()
 	httpModule := New(Config{DefaultPort: mustPort(occupied.Addr()), Endpoints: map[string]string{}})
-	if err := httpModule.(*module).Run(context.Background(), &core.ModuleManager{}); err != nil {
+	if err := httpModule.(*module).Run(context.Background(), &core.ModuleManager{}, "test"); err != nil {
 		t.Fatal(err)
 	}
 	provider := &testProvider{keys: []string{"good", "missing"}}
@@ -126,7 +128,7 @@ func TestRunUnknownEndpointPreventsAllRegistration(t *testing.T) {
 
 type contextObserver struct{ done chan struct{} }
 
-func (o *contextObserver) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (o *contextObserver) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	close(o.done)
 	return nil
@@ -163,7 +165,7 @@ func TestRunGracefulShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	module := New(Config{Endpoints: map[string]string{"one": addresses[0], "two": addresses[1]}})
-	go func() { done <- module.Run(ctx, &core.ModuleManager{}) }()
+	go func() { done <- module.Run(ctx, &core.ModuleManager{}, "test") }()
 	waitFor(t, func() bool {
 		for _, address := range addresses {
 			connection, err := net.DialTimeout("tcp", address, 20*time.Millisecond)
@@ -298,7 +300,7 @@ func TestRunShutdownTimeout(t *testing.T) {
 	}
 }
 
-func (*blockingProvider) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (*blockingProvider) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
@@ -384,7 +386,7 @@ func TestRunPreCanceledDoesNotBind(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	httpModule := New(Config{DefaultHost: "127.0.0.1", DefaultPort: mustPort(occupied.Addr())})
-	if err := httpModule.(*module).Run(ctx, &core.ModuleManager{}); err != nil {
+	if err := httpModule.(*module).Run(ctx, &core.ModuleManager{}, "test"); err != nil {
 		t.Fatal(err)
 	}
 }

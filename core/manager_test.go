@@ -9,14 +9,14 @@ import (
 
 type moduleFunc func(context.Context, *ModuleManager) error
 
-func (run moduleFunc) Run(ctx context.Context, manager *ModuleManager) error {
+func (run moduleFunc) Run(ctx context.Context, manager *ModuleManager, _ string) error {
 	return run(ctx, manager)
 }
 
 type namedModule struct{ name string }
 
-func (*namedModule) Run(context.Context, *ModuleManager) error { return nil }
-func (m *namedModule) Name() string                            { return m.name }
+func (*namedModule) Run(_ context.Context, _ *ModuleManager, _ string) error { return nil }
+func (m *namedModule) Name() string                                          { return m.name }
 
 type named interface{ Name() string }
 
