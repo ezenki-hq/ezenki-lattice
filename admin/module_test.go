@@ -39,6 +39,73 @@ func TestSetupDependenciesAndModelRegistration(t *testing.T) {
 	}
 }
 
+func TestBootstrapAndRestart(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:admin-bootstrap?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(Models()...); err != nil {
+		t.Fatal(err)
+	}
+	dataModule, _ := data.New(db)
+	cfg := testConfig()
+	cfg.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "  ADMIN@EXAMPLE.COM ", Name: "Root", Password: "secret"}
+	first, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": dataModule, "admin": first, "check": bootstrapChecker{t: t, db: db}}); err != nil {
+		t.Fatal(err)
+	}
+	var count int64
+	if err := db.Model(&adminRecord{}).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("admins = %d", count)
+	}
+	var record adminRecord
+	db.First(&record)
+	if record.Email != "admin@example.com" || !verifyPassword(record.PasswordHash, "secret") {
+		t.Fatal("bootstrap credentials were not normalized and hashed")
+	}
+	oldHash := record.PasswordHash
+	cfg.InitialSuperAdmin.Password = "changed"
+	second, _ := New(cfg)
+	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": dataModule, "admin": second}); err != nil {
+		t.Fatal(err)
+	}
+	db.First(&record)
+	if record.PasswordHash != oldHash {
+		t.Fatal("restart changed existing bootstrap password")
+	}
+}
+
+type bootstrapChecker struct {
+	t  *testing.T
+	db *gorm.DB
+}
+
+func (b bootstrapChecker) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
+	var roles int64
+	b.db.Model(&AdminRole{}).Where("id = ?", SuperAdminRoleID).Count(&roles)
+	if roles != 1 {
+		b.t.Errorf("super admin roles = %d", roles)
+	}
+	var permissions int64
+	b.db.Model(&AdminPermission{}).Count(&permissions)
+	if permissions < 6 {
+		b.t.Errorf("permissions = %d", permissions)
+	}
+	return nil
+}
+
+func runOnceContext() context.Context {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	_ = cancel
+	return ctx
+}
+
 type setupConsumer struct{ t *testing.T }
 
 func (c *setupConsumer) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {

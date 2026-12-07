@@ -5,8 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/ezenki-hq/ezenki-lattice/data"
@@ -22,12 +25,18 @@ type Module interface {
 	AdminProvider
 }
 type module struct {
-	config        Config
-	mu            sync.RWMutex
-	db            *gorm.DB
-	events        event.EventProvider
-	key           string
-	bootstrapHash string
+	config          Config
+	mu              sync.RWMutex
+	db              *gorm.DB
+	events          event.EventProvider
+	key             string
+	bootstrapHash   string
+	bootstrapEvents []pendingEvent
+}
+
+type pendingEvent struct {
+	kind    string
+	payload any
 }
 
 func New(cfg Config) (Module, error) {
@@ -63,8 +72,16 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 	for _, provider := range providers {
 		store = provider
 	}
-	if err := store.AddModels(map[string]any{modelAdmin: adminRecord{}, modelRole: AdminRole{}, modelPermission: AdminPermission{}, modelRoleAssignment: AdminRoleAssignment{}, modelRolePermission: AdminRolePermission{}, modelAuthAttempt: AdminAuthAttempt{}}); err != nil {
-		return fmt.Errorf("register admin models: %w", err)
+	for key, model := range map[string]any{modelAdmin: adminRecord{}, modelRole: AdminRole{}, modelPermission: AdminPermission{}, modelRoleAssignment: AdminRoleAssignment{}, modelRolePermission: AdminRolePermission{}, modelAuthAttempt: AdminAuthAttempt{}} {
+		if existing, ok := store.GetModel(key); ok {
+			if existing.Type() != reflect.TypeOf(model) {
+				return fmt.Errorf("admin model key %q has incompatible type", key)
+			}
+			continue
+		}
+		if err := store.AddModels(map[string]any{key: model}); err != nil {
+			return fmt.Errorf("register admin model %q: %w", key, err)
+		}
 	}
 	eventProviders := manager.FindModules[event.EventProvider]()
 	if len(eventProviders) > 1 {
@@ -74,15 +91,149 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 	for _, provider := range eventProviders {
 		eventProvider = provider
 	}
+	permissions, err := collectPermissions(manager)
+	if err != nil {
+		return err
+	}
+	var emitted []pendingEvent
+	db := store.GetDB().WithContext(ctx).Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		for _, definition := range permissions {
+			var permission AdminPermission
+			err := tx.Where("key = ?", definition.Key).First(&permission).Error
+			if err == nil {
+				if permission.Name != definition.Name || permission.Description != definition.Description {
+					if err := tx.Model(&permission).Updates(map[string]any{"name": definition.Name, "description": definition.Description}).Error; err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			if err != gorm.ErrRecordNotFound {
+				return err
+			}
+			id, err := newID()
+			if err != nil {
+				return err
+			}
+			permission = AdminPermission{ID: id, Key: definition.Key, Name: definition.Name, Description: definition.Description}
+			if err := tx.Create(&permission).Error; err != nil {
+				return err
+			}
+		}
+		var role AdminRole
+		created := tx.Where("id = ?", SuperAdminRoleID).First(&role).Error == gorm.ErrRecordNotFound
+		if created {
+			role = AdminRole{ID: SuperAdminRoleID, Name: SuperAdminRoleName, Description: "Protected role with implicit access to every permission."}
+			if err := tx.Create(&role).Error; err != nil {
+				return err
+			}
+			emitted = append(emitted, pendingEvent{"admin.role.created", RoleEventData{RoleID: role.ID}})
+		}
+		if role.Name != SuperAdminRoleName {
+			return fmt.Errorf("protected Super Admin role identity is invalid")
+		}
+		var conflicting AdminRole
+		if err := tx.Where("name = ? AND id <> ?", SuperAdminRoleName, SuperAdminRoleID).First(&conflicting).Error; err == nil {
+			return fmt.Errorf("reserved Super Admin role name already exists")
+		} else if err != gorm.ErrRecordNotFound {
+			return err
+		}
+		if created && m.config.InitialSuperAdmin != nil {
+			id, err := newID()
+			if err != nil {
+				return err
+			}
+			admin := adminRecord{Admin: Admin{ID: id, Email: m.config.InitialSuperAdmin.Email, Name: m.config.InitialSuperAdmin.Name, Active: true}, PasswordHash: m.bootstrapHash}
+			if err := tx.Create(&admin).Error; err != nil {
+				return fmt.Errorf("create initial Super Admin: %w", err)
+			}
+			if err := tx.Create(&AdminRoleAssignment{AdminID: id, RoleID: SuperAdminRoleID}).Error; err != nil {
+				return err
+			}
+			emitted = append(emitted, pendingEvent{"admin.created", AdminEventData{AdminID: id}}, pendingEvent{"admin.role.assigned", RoleAssignmentEventData{AdminID: id, RoleID: SuperAdminRoleID}})
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("initialize Admin: %w", err)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.db, m.events, m.key = store.GetDB().Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)}), eventProvider, key
+	m.bootstrapEvents = emitted
 	return nil
 }
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
-	<-ctx.Done()
-	return nil
+	m.mu.RLock()
+	events, key, queue := m.events, m.key, append([]pendingEvent(nil), m.bootstrapEvents...)
+	db := m.db
+	m.mu.RUnlock()
+	for _, item := range queue {
+		if events != nil {
+			events.Publish(ctx, event.Event{Source: key, Type: item.kind, Data: item.payload})
+		}
+	}
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if db != nil {
+				_ = db.WithContext(ctx).Where("expires_at <= ?", time.Now().UTC()).Delete(&AdminAuthAttempt{}).Error
+			}
+		}
+	}
 }
+
+func collectPermissions(manager *core.ModuleManager) ([]PermissionDefinition, error) {
+	providers := manager.FindModules[AdminPermissionProvider]()
+	keys := make([]string, 0, len(providers))
+	for key := range providers {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	builtins := []PermissionDefinition{{"admin.admins.read", "Read administrators", "View administrator accounts."}, {"admin.admins.write", "Manage administrators", "Create and update administrator accounts."}, {"admin.roles.read", "Read roles", "View roles and permissions."}, {"admin.roles.write", "Manage roles", "Create and update roles."}, {"admin.permissions.read", "Read permissions", "View permission definitions."}, {"admin.permissions.assign", "Assign permissions", "Assign permissions to roles."}}
+	definitions := map[string]PermissionDefinition{}
+	for _, definition := range builtins {
+		definitions[definition.Key] = definition
+	}
+	for _, moduleKey := range keys {
+		for _, definition := range providers[moduleKey].GetAdminPermissionDefinitions() {
+			if strings.TrimSpace(definition.Key) == "" || strings.TrimSpace(definition.Name) == "" {
+				return nil, fmt.Errorf("permission provider %q returned an invalid definition", moduleKey)
+			}
+			if previous, ok := definitions[definition.Key]; ok {
+				if previous != definition {
+					return nil, fmt.Errorf("conflicting permission definition %q", definition.Key)
+				}
+				continue
+			}
+			if !strings.HasPrefix(definition.Key, moduleKey+".") {
+				return nil, fmt.Errorf("permission %q must use provider namespace %q", definition.Key, moduleKey)
+			}
+			definitions[definition.Key] = definition
+		}
+	}
+	result := make([]PermissionDefinition, 0, len(definitions))
+	for _, definition := range definitions {
+		result = append(result, definition)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	return result, nil
+}
+
+type AdminEventData struct{ AdminID string }
+type RoleEventData struct{ RoleID string }
+type RoleAssignmentEventData struct{ AdminID, RoleID string }
+type PermissionAssignmentEventData struct{ RoleID, PermissionKey string }
+type LoginFailureEventData struct{ Reason string }
+type TokenGeneratedEventData struct {
+	AdminID, TokenID string
+	ExpiresAt        time.Time
+}
+
 func newID() (string, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
