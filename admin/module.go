@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"reflect"
@@ -31,6 +32,9 @@ type module struct {
 	key             string
 	bootstrapHash   string
 	bootstrapEvents []pendingEvent
+	steps           []stepRegistration
+	fingerprint     string
+	limiter         *loginLimiter
 }
 
 type pendingEvent struct {
@@ -58,9 +62,9 @@ func New(cfg Config) (Module, error) {
 		}
 		initial.Password = ""
 		copyConfig.InitialSuperAdmin = &initial
-		return &module{config: copyConfig, bootstrapHash: hash}, nil
+		return &module{config: copyConfig, bootstrapHash: hash, limiter: newLoginLimiter(copyConfig.LoginRateLimit)}, nil
 	}
-	return &module{config: copyConfig}, nil
+	return &module{config: copyConfig, limiter: newLoginLimiter(copyConfig.LoginRateLimit)}, nil
 }
 func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key string) error {
 	providers := manager.FindModules[data.Module]()
@@ -90,6 +94,19 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 	for _, provider := range eventProviders {
 		eventProvider = provider
 	}
+	steps := make([]stepRegistration, 0, len(m.config.AuthenticationPipeline))
+	for _, stepKey := range m.config.AuthenticationPipeline {
+		mod, ok := manager.GetModule(stepKey)
+		if !ok {
+			return fmt.Errorf("authentication step module %q is missing", stepKey)
+		}
+		step, ok := mod.(AdminAuthenticationStep)
+		if !ok {
+			return fmt.Errorf("module %q does not implement AdminAuthenticationStep", stepKey)
+		}
+		steps = append(steps, stepRegistration{key: stepKey, step: step})
+	}
+	fingerprintBytes := sha256.Sum256([]byte(key + "\x00" + m.config.JWTIssuer + "\x00" + strings.Join(m.config.AuthenticationPipeline, "\x00")))
 	permissions, err := collectPermissions(manager)
 	if err != nil {
 		return err
@@ -158,6 +175,7 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.steps, m.fingerprint = steps, hex.EncodeToString(fingerprintBytes[:])
 	m.db, m.events, m.key = store.GetDB().Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)}), eventProvider, key
 	m.bootstrapEvents = emitted
 	return nil

@@ -38,6 +38,9 @@ type AdminProvider interface {
 	AssignPermission(context.Context, string, string) error
 	RemovePermission(context.Context, string, string) error
 	HasPermission(context.Context, string, string) (bool, error)
+	Login(context.Context, LoginInput) (AuthenticationResult, error)
+	BeginAuthentication(context.Context, string, any) (AuthenticationResult, error)
+	ContinueAuthentication(context.Context, string, any) (AuthenticationResult, error)
 	GenerateToken(context.Context, string, TokenOptions) (string, error)
 	ValidateToken(context.Context, string) (TokenClaims, error)
 }
@@ -63,4 +66,38 @@ type TokenOptions struct {
 type TokenClaims struct {
 	jwt.RegisteredClaims
 	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
+type LoginInput struct {
+	Email, Password string
+	Payload         any
+}
+type AuthenticationAction struct {
+	Key, Path, ContinuationToken string
+	Data                         json.RawMessage
+}
+type AuthenticationResult struct {
+	AccessToken string
+	Action      *AuthenticationAction
+}
+type AuthenticationStepStatus uint8
+
+const (
+	StepContinue AuthenticationStepStatus = iota + 1
+	StepActionRequired
+	StepDenied
+)
+
+type AuthenticationStepRequest struct {
+	Admin        Admin
+	Continuing   bool
+	State, Input json.RawMessage
+}
+type AuthenticationStepResult struct {
+	Status          AuthenticationStepStatus
+	ActionKey, Path string
+	State, Data     json.RawMessage
+}
+type AdminAuthenticationStep interface {
+	Authenticate(context.Context, AuthenticationStepRequest) (AuthenticationStepResult, error)
 }
