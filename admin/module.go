@@ -18,7 +18,6 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-type AdminProvider interface{}
 type Module interface {
 	core.Module
 	core.SetupModule

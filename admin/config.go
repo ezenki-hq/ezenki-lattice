@@ -25,10 +25,13 @@ type Config struct {
 }
 
 var (
-	ErrNotReady     = errors.New("admin module is not ready")
-	ErrInvalidInput = errors.New("invalid input")
-	ErrNotFound     = errors.New("not found")
-	ErrConflict     = errors.New("conflict")
+	ErrNotReady           = errors.New("admin module is not ready")
+	ErrInvalidInput       = errors.New("invalid input")
+	ErrNotFound           = errors.New("not found")
+	ErrConflict           = errors.New("conflict")
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrInactive           = errors.New("administrator is inactive")
+	ErrLastSuperAdmin     = errors.New("cannot remove the last active Super Admin")
 )
 
 func validateConfig(cfg Config) error {
