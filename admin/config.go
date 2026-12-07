@@ -32,6 +32,7 @@ var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	ErrInactive           = errors.New("administrator is inactive")
 	ErrLastSuperAdmin     = errors.New("cannot remove the last active Super Admin")
+	ErrProtectedRole      = errors.New("protected Super Admin role")
 )
 
 func validateConfig(cfg Config) error {

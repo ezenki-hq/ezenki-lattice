@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -108,21 +109,19 @@ func runOnceContext() context.Context {
 
 type setupConsumer struct{ t *testing.T }
 
-func (c *setupConsumer) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
+func (c *setupConsumer) Setup(context.Context, *core.ModuleManager, string) error { return nil }
+func (c *setupConsumer) Run(ctx context.Context, manager *core.ModuleManager, _ string) error {
 	mods := manager.FindModules[data.Module]()
 	if len(mods) != 1 {
-		c.t.Fatalf("Data module count = %d", len(mods))
+		return fmt.Errorf("data providers=%d", len(mods))
 	}
 	for _, m := range mods {
 		for _, key := range []string{modelAdmin, modelRole, modelPermission, modelRoleAssignment, modelRolePermission, modelAuthAttempt} {
 			if _, ok := m.GetModel(key); !ok {
-				c.t.Errorf("model %s not registered", key)
+				return fmt.Errorf("model %s not registered", key)
 			}
 		}
 	}
-	return nil
-}
-func (c *setupConsumer) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }

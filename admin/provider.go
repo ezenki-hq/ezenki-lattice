@@ -19,6 +19,20 @@ type AdminProvider interface {
 	DeleteAdmin(context.Context, string) error
 	ChangePassword(context.Context, string, string, string) error
 	ResetPassword(context.Context, string, string) error
+	CreateRole(context.Context, CreateRoleInput) (AdminRole, error)
+	GetRole(context.Context, string) (AdminRole, error)
+	ListRoles(context.Context, Page) ([]AdminRole, error)
+	UpdateRole(context.Context, string, UpdateRoleInput) (AdminRole, error)
+	DeleteRole(context.Context, string) error
+	AssignRole(context.Context, string, string) error
+	RemoveRole(context.Context, string, string) error
+	GetAdminRoles(context.Context, string, Page) ([]AdminRole, error)
+	ListPermissions(context.Context, Page) ([]AdminPermission, error)
+	GetRolePermissions(context.Context, string, Page) ([]AdminPermission, error)
+	GetAdminPermissions(context.Context, string, Page) ([]AdminPermission, error)
+	AssignPermission(context.Context, string, string) error
+	RemovePermission(context.Context, string, string) error
+	HasPermission(context.Context, string, string) (bool, error)
 }
 
 func pageLimit(page Page) (int, int, error) {
@@ -31,3 +45,6 @@ func pageLimit(page Page) (int, int, error) {
 	}
 	return page.Offset, limit, nil
 }
+
+type CreateRoleInput struct{ Name, Description string }
+type UpdateRoleInput struct{ Name, Description *string }
