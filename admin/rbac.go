@@ -231,12 +231,12 @@ func (m *module) GetAdminPermissions(ctx context.Context, id string, p Page) ([]
 	}
 	var rows []AdminPermission
 	q := db.Model(&AdminPermission{}).Joins("JOIN admin_role_permissions ON admin_role_permissions.permission_id=admin_permissions.id").Joins("JOIN admin_role_assignments ON admin_role_assignments.role_id=admin_role_permissions.role_id").Where("admin_role_assignments.admin_id = ?", id)
-	if db.Model(&AdminRoleAssignment{}).Where("admin_id = ? AND role_id = ?", id, SuperAdminRoleID).Count(new(int64)).Error == nil {
-		var n int64
-		db.Model(&AdminRoleAssignment{}).Where("admin_id = ? AND role_id = ?", id, SuperAdminRoleID).Count(&n)
-		if n > 0 {
-			q = db.Model(&AdminPermission{})
-		}
+	var superCount int64
+	if err := db.Model(&AdminRoleAssignment{}).Where("admin_id = ? AND role_id = ?", id, SuperAdminRoleID).Count(&superCount).Error; err != nil {
+		return nil, err
+	}
+	if superCount > 0 {
+		q = db.Model(&AdminPermission{})
 	}
 	e = q.Distinct("admin_permissions.id, admin_permissions.key, admin_permissions.name, admin_permissions.description").Order("admin_permissions.key").Offset(o).Limit(l).Find(&rows).Error
 	return rows, e

@@ -67,7 +67,11 @@ func (m *module) startPipeline(ctx context.Context, a Admin, payload any) (Authe
 	if err != nil {
 		return AuthenticationResult{}, ErrInvalidInput
 	}
-	return m.runSteps(ctx, a, 0, false, nil, nil, encoded, time.Time{})
+	result, err := m.runSteps(ctx, a, 0, false, nil, nil, encoded, time.Time{})
+	if err != nil {
+		m.publish(ctx, "admin.login.failed", LoginFailureEventData{Reason: "pipeline"})
+	}
+	return result, err
 }
 func (m *module) runSteps(ctx context.Context, a Admin, start int, continuing bool, state, input, payload []byte, expires time.Time) (AuthenticationResult, error) {
 	m.mu.RLock()
