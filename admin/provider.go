@@ -1,6 +1,11 @@
 package admin
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"github.com/golang-jwt/jwt/v5"
+	"time"
+)
 
 type Page struct {
 	Offset int
@@ -33,6 +38,8 @@ type AdminProvider interface {
 	AssignPermission(context.Context, string, string) error
 	RemovePermission(context.Context, string, string) error
 	HasPermission(context.Context, string, string) (bool, error)
+	GenerateToken(context.Context, string, TokenOptions) (string, error)
+	ValidateToken(context.Context, string) (TokenClaims, error)
 }
 
 func pageLimit(page Page) (int, int, error) {
@@ -48,3 +55,12 @@ func pageLimit(page Page) (int, int, error) {
 
 type CreateRoleInput struct{ Name, Description string }
 type UpdateRoleInput struct{ Name, Description *string }
+
+type TokenOptions struct {
+	ExpiresIn time.Duration
+	Payload   any
+}
+type TokenClaims struct {
+	jwt.RegisteredClaims
+	Payload json.RawMessage `json:"payload,omitempty"`
+}
