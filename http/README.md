@@ -46,7 +46,7 @@ func (*Catalog) RegisterRoutes(api huma.API, router chi.Router) {
     })
 }
 
-func (*Catalog) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (*Catalog) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
     <-ctx.Done()
     return nil
 }
@@ -142,7 +142,7 @@ func (*Catalog) RegisterRoutes(api huma.API, router chi.Router) {
     })
 }
 
-func (*Catalog) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (*Catalog) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
     <-ctx.Done()
     return nil
 }

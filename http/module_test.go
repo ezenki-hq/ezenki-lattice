@@ -23,8 +23,11 @@ func (p *testProvider) GetEndpointKeys() []string {
 	return p.keys
 }
 
-func (p *testProvider) RegisterRoutes(_ huma.API, _ chi.Router)            { p.registerCalls++ }
-func (*testProvider) Run(ctx context.Context, _ *core.ModuleManager) error { <-ctx.Done(); return nil }
+func (p *testProvider) RegisterRoutes(_ huma.API, _ chi.Router) { p.registerCalls++ }
+func (*testProvider) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
+	<-ctx.Done()
+	return nil
+}
 
 func TestResolveListeners(t *testing.T) {
 	provider := &testProvider{keys: []string{"one", "alias", "two"}}

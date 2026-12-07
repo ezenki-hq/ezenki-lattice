@@ -214,9 +214,9 @@ type mapModule map[string]string
 type sliceModule []string
 type channelModule chan string
 
-func (mapModule) Run(context.Context, *ModuleManager) error     { return nil }
-func (sliceModule) Run(context.Context, *ModuleManager) error   { return nil }
-func (channelModule) Run(context.Context, *ModuleManager) error { return nil }
+func (mapModule) Run(_ context.Context, _ *ModuleManager, _ string) error     { return nil }
+func (sliceModule) Run(_ context.Context, _ *ModuleManager, _ string) error   { return nil }
+func (channelModule) Run(_ context.Context, _ *ModuleManager, _ string) error { return nil }
 
 func TestRunLatticeRejectsNilModules(t *testing.T) {
 	for _, tc := range []struct {

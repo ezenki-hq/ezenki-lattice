@@ -37,7 +37,7 @@ func New(db *gorm.DB) (Module, error) {
 	return &module{db: db, models: make(map[string]*ModelDefinition)}, nil
 }
 
-func (m *module) Run(context.Context, *core.ModuleManager) error { return nil }
+func (m *module) Run(_ context.Context, _ *core.ModuleManager, _ string) error { return nil }
 
 // GetDB returns the configured GORM database instance.
 func (m *module) GetDB() *gorm.DB { return m.db }

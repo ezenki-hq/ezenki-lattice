@@ -11,8 +11,52 @@ import (
 
 type setupFunc func(context.Context, *ModuleManager) error
 
-func (setup setupFunc) Setup(ctx context.Context, manager *ModuleManager) error {
+func (setup setupFunc) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
 	return setup(ctx, manager)
+}
+
+type keyedModule struct {
+	keys chan string
+}
+
+func (m *keyedModule) Setup(_ context.Context, manager *ModuleManager, key string) error {
+	if registered, ok := manager.GetModule(key); !ok || registered != m {
+		return errors.New("setup key did not resolve to module")
+	}
+	m.keys <- "setup:" + key
+	return nil
+}
+
+func (m *keyedModule) Run(ctx context.Context, manager *ModuleManager, key string) error {
+	if registered, ok := manager.GetModule(key); !ok || registered != m {
+		return errors.New("run key did not resolve to module")
+	}
+	m.keys <- "run:" + key
+	<-ctx.Done()
+	return nil
+}
+
+func TestRunLatticePassesRegistrationKeys(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	module := &keyedModule{keys: make(chan string, 4)}
+	done := make(chan error, 1)
+	go func() {
+		done <- RunLattice(ctx, map[string]Module{"": module, "alias": module})
+	}()
+	seen := map[string]int{}
+	for range 4 {
+		seen[<-module.keys]++
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	for _, callback := range []string{"setup:", "setup:alias", "run:", "run:alias"} {
+		if seen[callback] != 1 {
+			t.Errorf("callback %q ran %d times, want 1", callback, seen[callback])
+		}
+	}
 }
 
 func TestRunLatticeSetupBarrier(t *testing.T) {
@@ -54,7 +98,7 @@ func TestRunLatticeSetupBarrier(t *testing.T) {
 		})
 		pair := func() *modulePair {
 			return &modulePair{setup: setup, run: func(ctx context.Context, manager *ModuleManager) error {
-				return run.Run(ctx, manager)
+				return run.Run(ctx, manager, "run-only")
 			}}
 		}
 		result := startLattice(parent, map[string]Module{
@@ -83,11 +127,11 @@ type modulePair struct {
 	run   moduleFunc
 }
 
-func (m *modulePair) Run(ctx context.Context, manager *ModuleManager) error {
-	return m.run.Run(ctx, manager)
+func (m *modulePair) Run(ctx context.Context, manager *ModuleManager, _ string) error {
+	return m.run.Run(ctx, manager, "")
 }
 
-func (m *modulePair) Setup(ctx context.Context, manager *ModuleManager) error {
+func (m *modulePair) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
 	return m.setup(ctx, manager)
 }
 
@@ -123,8 +167,8 @@ func TestRunLatticeSetupFailure(t *testing.T) {
 
 type setupModule struct{ setup setupFunc }
 
-func (m *setupModule) Run(context.Context, *ModuleManager) error { return nil }
-func (m *setupModule) Setup(ctx context.Context, manager *ModuleManager) error {
+func (m *setupModule) Run(_ context.Context, _ *ModuleManager, _ string) error { return nil }
+func (m *setupModule) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
 	return m.setup(ctx, manager)
 }
 

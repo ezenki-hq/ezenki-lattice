@@ -25,14 +25,14 @@ func (article *IntegrationArticle) BeforeCreate(*gorm.DB) error {
 
 type modelRegistrar struct{}
 
-func (*modelRegistrar) Setup(_ context.Context, manager *core.ModuleManager) error {
+func (*modelRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
 	for _, module := range manager.FindModules[data.Module]() {
 		return module.AddModels(map[string]any{"integration-articles": IntegrationArticle{}})
 	}
 	return errors.New("data module is missing")
 }
 
-func (*modelRegistrar) Run(ctx context.Context, _ *core.ModuleManager) error {
+func (*modelRegistrar) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
@@ -42,7 +42,7 @@ type databaseConsumer struct {
 	done   chan error
 }
 
-func (consumer *databaseConsumer) Run(ctx context.Context, manager *core.ModuleManager) (runErr error) {
+func (consumer *databaseConsumer) Run(ctx context.Context, manager *core.ModuleManager, _ string) (runErr error) {
 	defer func() { consumer.done <- runErr }()
 	var module data.Module
 	for _, found := range manager.FindModules[data.Module]() {
