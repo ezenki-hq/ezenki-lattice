@@ -86,6 +86,88 @@ func TestAdminEventSourceAndContext(t *testing.T) {
 	}
 }
 
+type realEventListener struct {
+	db      *gorm.DB
+	results chan struct {
+		event event.Event
+		err   error
+		mark  string
+	}
+}
+
+func (*realEventListener) GetEventSources() []string { return []string{"admin"} }
+func (l *realEventListener) HandleEvent(ctx context.Context, item event.Event) {
+	if item.Type != "admin.created" {
+		return
+	}
+	var count int64
+	if data, ok := item.Data.(AdminEventData); ok {
+		err := l.db.Model(&adminRecord{}).Where("id = ?", data.AdminID).Count(&count).Error
+		if err == nil && count != 1 {
+			err = errors.New("published admin was not visible after commit")
+		}
+		l.results <- struct {
+			event event.Event
+			err   error
+			mark  string
+		}{event: item, err: err, mark: ctx.Value(eventContextKey{}).(string)}
+		return
+	}
+	l.results <- struct {
+		event event.Event
+		err   error
+		mark  string
+	}{event: item, err: errors.New("unexpected event payload"), mark: ""}
+}
+func (*realEventListener) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
+	<-ctx.Done()
+	return nil
+}
+
+type eventContextKey struct{}
+
+func TestRealEventModuleDispatchesCommittedAdminEvent(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "real-event.sqlite")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(Models()...); err != nil {
+		t.Fatal(err)
+	}
+	dm, _ := data.New(db)
+	listener := &realEventListener{db: db, results: make(chan struct {
+		event event.Event
+		err   error
+		mark  string
+	}, 4)}
+	m, _ := New(testConfig())
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), eventContextKey{}, "caller-context"))
+	latticeDone := make(chan error, 1)
+	go func() {
+		latticeDone <- core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m, "events": event.New(), "listener": listener, "creator": &eventCreator{}})
+	}()
+	select {
+	case result := <-listener.results:
+		if result.err != nil || result.mark != "caller-context" || result.event.Source != "admin" || result.event.Type != "admin.created" {
+			cancel()
+			t.Fatalf("event result=%+v", result)
+		}
+	case err := <-latticeDone:
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Fatal("Lattice stopped before the real Event listener received the event")
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("timed out waiting for real Event delivery")
+	}
+	cancel()
+	if err := <-latticeDone; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBootstrapEventsAndOperationWithoutEventProvider(t *testing.T) {
 	t.Run("bootstrap events", func(t *testing.T) {
 		db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "bootstrap-events.sqlite")), &gorm.Config{})
