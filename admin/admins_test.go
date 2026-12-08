@@ -99,3 +99,26 @@ func TestLastSuperAdminProtection(t *testing.T) {
 		t.Fatalf("remove last super admin role err=%v", err)
 	}
 }
+
+func TestResetPasswordForInactiveAdmin(t *testing.T) {
+	m := preparedAdmin(t)
+	ctx := context.Background()
+	a, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "inactive-reset@example.com", Name: "Inactive", Password: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactive := false
+	if _, err := m.UpdateAdmin(ctx, a.ID, UpdateAdminInput{Active: &inactive}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ResetPassword(ctx, a.ID, "new"); err != nil {
+		t.Fatalf("trusted reset failed for inactive administrator: %v", err)
+	}
+	var record adminRecord
+	if err := m.db.First(&record, "id = ?", a.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !verifyPassword(record.PasswordHash, "new") {
+		t.Fatal("reset password was not stored")
+	}
+}

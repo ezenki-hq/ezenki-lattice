@@ -42,12 +42,15 @@ func (m *module) Login(ctx context.Context, input LoginInput) (AuthenticationRes
 	}
 	var record adminRecord
 	queryErr := db.First(&record, "email = ?", email).Error
+	if queryErr != nil && !errors.Is(queryErr, gorm.ErrRecordNotFound) {
+		return AuthenticationResult{}, queryErr
+	}
 	encodedHash := record.PasswordHash
-	if queryErr != nil {
+	if errors.Is(queryErr, gorm.ErrRecordNotFound) {
 		encodedHash = dummyPasswordHash
 	}
 	passwordMatches := verifyPassword(encodedHash, input.Password)
-	if queryErr != nil || !record.Active || !passwordMatches {
+	if errors.Is(queryErr, gorm.ErrRecordNotFound) || !record.Active || !passwordMatches {
 		m.publish(ctx, "admin.login.failed", LoginFailureEventData{Reason: "credentials"})
 		return AuthenticationResult{}, ErrInvalidCredentials
 	}

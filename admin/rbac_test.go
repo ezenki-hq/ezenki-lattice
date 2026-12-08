@@ -119,3 +119,28 @@ func TestAssignmentDatabaseConstraints(t *testing.T) {
 		t.Fatal("orphan administrator-role assignment accepted")
 	}
 }
+
+func TestUnknownPermissionAndMissingParent(t *testing.T) {
+	m := preparedAdmin(t)
+	ctx := context.Background()
+	root, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "known-root@example.com", Name: "Root", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.db.Create(&AdminRole{ID: SuperAdminRoleID, Name: SuperAdminRoleName}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AssignRole(ctx, root.ID, SuperAdminRoleID); err != nil {
+		t.Fatal(err)
+	}
+	has, err := m.HasPermission(ctx, root.ID, "permissions.never-registered")
+	if err != nil || has {
+		t.Fatalf("unknown permission result=%v err=%v", has, err)
+	}
+	if _, err := m.GetRolePermissions(ctx, "missing-role", Page{}); err != ErrNotFound {
+		t.Fatalf("missing role error=%v", err)
+	}
+	if _, err := m.GetAdminPermissions(ctx, "missing-admin", Page{}); err != ErrNotFound {
+		t.Fatalf("missing admin error=%v", err)
+	}
+}

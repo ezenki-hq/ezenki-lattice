@@ -2,11 +2,13 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/ezenki-hq/ezenki-lattice/data"
 	"github.com/ezenki-hq/ezenki-lattice/event"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -106,5 +108,57 @@ func TestFailedMutationDoesNotPublish(t *testing.T) {
 	}
 	if _, ok := event.Data.(AdminEventData); !ok {
 		t.Fatalf("payload type=%T", event.Data)
+	}
+}
+
+func TestAdminEventTypesAndSensitiveData(t *testing.T) {
+	m := preparedAdmin(t)
+	rec := &directEventRecorder{}
+	m.events = rec
+	m.key = "admin"
+	ctx := context.Background()
+	a, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "events-full@example.com", Name: "Events", Password: "event-secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "Changed"
+	m.UpdateAdmin(ctx, a.ID, UpdateAdminInput{Name: &name})
+	m.ChangePassword(ctx, a.ID, "event-secret", "new-secret")
+	m.ResetPassword(ctx, a.ID, "reset-secret")
+	role, err := m.CreateRole(ctx, CreateRoleInput{Name: "events-role", Description: "role"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roleName := "events-role-updated"
+	m.UpdateRole(ctx, role.ID, UpdateRoleInput{Name: &roleName})
+	m.testInsertPermission("events.read")
+	m.AssignRole(ctx, a.ID, role.ID)
+	m.AssignPermission(ctx, role.ID, "events.read")
+	m.HasPermission(ctx, a.ID, "events.read")
+	m.RemovePermission(ctx, role.ID, "events.read")
+	m.RemoveRole(ctx, a.ID, role.ID)
+	m.DeleteRole(ctx, role.ID)
+	m.GenerateToken(ctx, a.ID, TokenOptions{Payload: map[string]string{"credential": "jwt-secret"}})
+	_, _ = m.Login(ctx, LoginInput{Email: a.Email, Password: "reset-secret"})
+	_, _ = m.Login(ctx, LoginInput{Email: a.Email, Password: "wrong"})
+	m.DeleteAdmin(ctx, a.ID)
+	expected := map[string]bool{"admin.created": true, "admin.updated": true, "admin.password.changed": true, "admin.password.reset": true, "admin.role.created": true, "admin.role.updated": true, "admin.role.assigned": true, "admin.permission.assigned": true, "admin.permission.removed": true, "admin.role.removed": true, "admin.role.deleted": true, "admin.token.generated": true, "admin.login.succeeded": true, "admin.login.failed": true, "admin.deleted": true}
+	seen := map[string]bool{}
+	for _, item := range rec.events {
+		seen[item.Type] = true
+		encoded, err := json.Marshal(item.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{"event-secret", "new-secret", "reset-secret", "wrong", "jwt-secret"} {
+			if strings.Contains(string(encoded), secret) {
+				t.Fatalf("event %s leaked %q", item.Type, secret)
+			}
+		}
+	}
+	for kind := range expected {
+		if !seen[kind] {
+			t.Errorf("event %s not published", kind)
+		}
 	}
 }

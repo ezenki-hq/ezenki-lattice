@@ -218,6 +218,15 @@ func (m *module) GetRolePermissions(ctx context.Context, id string, p Page) ([]A
 		return nil, e
 	}
 	var rows []AdminPermission
+	if id != SuperAdminRoleID {
+		var role AdminRole
+		if err := db.First(&role, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrNotFound
+			}
+			return nil, err
+		}
+	}
 	q := db.Model(&AdminPermission{})
 	if id != SuperAdminRoleID {
 		q = q.Joins("JOIN admin_role_permissions ON admin_role_permissions.permission_id=admin_permissions.id").Where("admin_role_permissions.role_id = ?", id)
@@ -237,7 +246,7 @@ func (m *module) GetAdminPermissions(ctx context.Context, id string, p Page) ([]
 	var a adminRecord
 	if err := db.First(&a, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return []AdminPermission{}, nil
+			return nil, ErrNotFound
 		}
 		return nil, err
 	}
@@ -300,7 +309,7 @@ func (m *module) HasPermission(ctx context.Context, adminID, key string) (bool, 
 		return false, e
 	}
 	var count int64
-	e = db.Table("admin_admins").Joins("JOIN admin_role_assignments ON admin_role_assignments.admin_id=admin_admins.id").Joins("JOIN admin_roles ON admin_roles.id=admin_role_assignments.role_id").Where("admin_admins.id = ? AND admin_admins.active = ? AND (admin_roles.id = ? OR EXISTS (SELECT 1 FROM admin_role_permissions rp JOIN admin_permissions p ON p.id=rp.permission_id WHERE rp.role_id=admin_roles.id AND p.key=?))", adminID, true, SuperAdminRoleID, key).Count(&count).Error
+	e = db.Table("admin_admins").Joins("JOIN admin_role_assignments ON admin_role_assignments.admin_id=admin_admins.id").Joins("JOIN admin_roles ON admin_roles.id=admin_role_assignments.role_id").Where("admin_admins.id = ? AND admin_admins.active = ? AND EXISTS (SELECT 1 FROM admin_permissions defined WHERE defined.key = ?) AND (admin_roles.id = ? OR EXISTS (SELECT 1 FROM admin_role_permissions rp JOIN admin_permissions p ON p.id=rp.permission_id WHERE rp.role_id=admin_roles.id AND p.key=?))", adminID, true, key, SuperAdminRoleID, key).Count(&count).Error
 	return count > 0, e
 }
 func clauseOnConflict() clause.OnConflict { return clause.OnConflict{DoNothing: true} }

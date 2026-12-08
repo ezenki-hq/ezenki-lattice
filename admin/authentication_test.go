@@ -176,3 +176,21 @@ func TestInvalidExtensionJSONFailsClosed(t *testing.T) {
 		t.Fatalf("invalid action data error=%v", err)
 	}
 }
+
+func TestLoginPropagatesDatabaseFailure(t *testing.T) {
+	m := preparedAdmin(t)
+	_, err := m.CreateAdmin(context.Background(), CreateAdminInput{Email: "db-error@example.com", Name: "DB", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := m.db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Login(context.Background(), LoginInput{Email: "db-error@example.com", Password: "secret"}); err == nil || err == ErrInvalidCredentials {
+		t.Fatalf("database failure mapped to credential error: %v", err)
+	}
+}

@@ -214,7 +214,7 @@ func (m *module) changePassword(ctx context.Context, id, current, newPassword st
 	if err := db.First(&record, "id = ?", id).Error; err != nil {
 		return ErrNotFound
 	}
-	if !record.Active {
+	if !record.Active && !reset {
 		return ErrInactive
 	}
 	if !reset && !verifyPassword(record.PasswordHash, current) {

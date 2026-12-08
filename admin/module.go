@@ -86,6 +86,11 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 			return fmt.Errorf("register admin model %q: %w", key, err)
 		}
 	}
+	for _, model := range Models() {
+		if !store.GetDB().Migrator().HasTable(model) {
+			return fmt.Errorf("Admin model tables are missing; run the application migration process with admin.Models() before starting Lattice")
+		}
+	}
 	eventProviders := manager.FindModules[event.EventProvider]()
 	if len(eventProviders) > 1 {
 		return fmt.Errorf("admin found multiple Event providers")
