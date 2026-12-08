@@ -2,6 +2,8 @@ package admin
 
 import (
 	"context"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 	"testing"
 )
 
@@ -87,5 +89,33 @@ func TestSuperAdminImplicitPermission(t *testing.T) {
 	has, err := m.HasPermission(ctx, root.ID, "future.read")
 	if err != nil || !has {
 		t.Fatalf("has=%v err=%v", has, err)
+	}
+}
+
+func TestAssignmentDatabaseConstraints(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:assignment-constraints?mode=memory&cache=shared&_foreign_keys=on"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(Models()...); err != nil {
+		t.Fatal(err)
+	}
+	admin := adminRecord{Admin: Admin{ID: "valid-admin", Email: "valid@example.com", Name: "Valid", Active: true}, PasswordHash: "hash"}
+	role := AdminRole{ID: "valid-role", Name: "valid", Description: ""}
+	if err := db.Create(&admin).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&role).Error; err != nil {
+		t.Fatal(err)
+	}
+	assignment := AdminRoleAssignment{AdminID: admin.ID, RoleID: role.ID}
+	if err := db.Create(&assignment).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&assignment).Error; err == nil {
+		t.Fatal("duplicate administrator-role assignment accepted")
+	}
+	if err := db.Create(&AdminRoleAssignment{AdminID: "missing", RoleID: role.ID}).Error; err == nil {
+		t.Fatal("orphan administrator-role assignment accepted")
 	}
 }

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"testing"
 	"time"
 )
@@ -8,13 +9,16 @@ import (
 func TestConfigValidationAndCopy(t *testing.T) {
 	secret := make([]byte, 32)
 	cfg := Config{JWTSigningSecret: secret, JWTIssuer: "lattice", AccessTokenLifetime: time.Hour, AuthenticationAttemptExpiration: time.Minute}
-	module, err := New(cfg)
+	created, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	secret[0] = 1
-	if module == nil {
+	if created == nil {
 		t.Fatal("New returned nil module")
+	}
+	if !bytes.Equal(created.(*module).config.JWTSigningSecret, make([]byte, 32)) {
+		t.Fatal("New did not copy signing secret")
 	}
 	bad := cfg
 	bad.JWTSigningSecret = []byte("short")
