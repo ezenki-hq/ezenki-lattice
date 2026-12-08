@@ -198,6 +198,20 @@ func TestAssignmentDatabaseConstraints(t *testing.T) {
 	if err := db.Create(&AdminRoleAssignment{AdminID: "missing", RoleID: role.ID}).Error; err == nil {
 		t.Fatal("orphan administrator-role assignment accepted")
 	}
+	permission := AdminPermission{ID: "valid-permission", Key: "valid.read", Name: "Read", Description: "Read data"}
+	if err := db.Create(&permission).Error; err != nil {
+		t.Fatal(err)
+	}
+	rolePermission := AdminRolePermission{RoleID: role.ID, PermissionID: permission.ID}
+	if err := db.Create(&rolePermission).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&rolePermission).Error; err == nil {
+		t.Fatal("duplicate role-permission assignment accepted")
+	}
+	if err := db.Create(&AdminRolePermission{RoleID: role.ID, PermissionID: "missing"}).Error; err == nil {
+		t.Fatal("orphan role-permission assignment accepted")
+	}
 }
 
 func TestUnknownPermissionAndMissingParent(t *testing.T) {

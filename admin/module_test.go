@@ -70,6 +70,10 @@ func TestBootstrapAndRestart(t *testing.T) {
 	if record.Email != "admin@example.com" || !verifyPassword(record.PasswordHash, "secret") {
 		t.Fatal("bootstrap credentials were not normalized and hashed")
 	}
+	var assignments int64
+	if err := db.Model(&AdminRoleAssignment{}).Where("admin_id = ? AND role_id = ?", record.ID, SuperAdminRoleID).Count(&assignments).Error; err != nil || assignments != 1 {
+		t.Fatalf("initial Super Admin role assignments=%d err=%v", assignments, err)
+	}
 	oldHash := record.PasswordHash
 	cfg.InitialSuperAdmin.Password = "changed"
 	second, _ := New(cfg)
