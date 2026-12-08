@@ -87,10 +87,8 @@ func (m *module) UpdateRole(ctx context.Context, id string, in UpdateRoleInput) 
 	if res.RowsAffected == 0 {
 		return AdminRole{}, ErrNotFound
 	}
+	m.publish(ctx, "admin.role.updated", RoleEventData{RoleID: id})
 	r, e := m.GetRole(ctx, id)
-	if e == nil {
-		m.publish(ctx, "admin.role.updated", RoleEventData{RoleID: id})
-	}
 	return r, e
 }
 func (m *module) DeleteRole(ctx context.Context, id string) error {

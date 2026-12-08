@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/ezenki-hq/ezenki-lattice/data"
 	"github.com/ezenki-hq/ezenki-lattice/event"
@@ -10,6 +11,7 @@ import (
 	"gorm.io/gorm"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -160,5 +162,76 @@ func TestAdminEventTypesAndSensitiveData(t *testing.T) {
 		if !seen[kind] {
 			t.Errorf("event %s not published", kind)
 		}
+	}
+}
+
+func TestUpdateEventsPublishAfterCommitEvenIfReturnReadFails(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		table     string
+		eventType string
+		update    func(*module, context.Context, string) error
+	}{
+		{
+			name:      "admin",
+			table:     "admin_admins",
+			eventType: "admin.updated",
+			update: func(m *module, ctx context.Context, id string) error {
+				name := "Updated"
+				_, err := m.UpdateAdmin(ctx, id, UpdateAdminInput{Name: &name})
+				return err
+			},
+		},
+		{
+			name:      "role",
+			table:     "admin_roles",
+			eventType: "admin.role.updated",
+			update: func(m *module, ctx context.Context, id string) error {
+				name := "Updated role"
+				_, err := m.UpdateRole(ctx, id, UpdateRoleInput{Name: &name})
+				return err
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m := preparedAdmin(t)
+			recorder := &directEventRecorder{}
+			m.events = recorder
+			ctx := context.Background()
+			var id string
+			if test.name == "admin" {
+				admin, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "update-event@example.com", Name: "Original", Password: "secret"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				id = admin.ID
+			} else {
+				role, err := m.CreateRole(ctx, CreateRoleInput{Name: "original-role"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				id = role.ID
+			}
+			recorder.events = nil
+
+			var failNextQuery atomic.Bool
+			failNextQuery.Store(true)
+			if err := m.db.Callback().Query().Before("gorm:query").Register("admin:test-fail-followup-read", func(tx *gorm.DB) {
+				if tx.Statement.Table == test.table && failNextQuery.CompareAndSwap(true, false) {
+					tx.AddError(errors.New("injected follow-up read failure"))
+				}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := test.update(m, ctx, id); err == nil {
+				t.Fatal("expected follow-up read failure")
+			}
+			if failNextQuery.Load() {
+				t.Fatal("failure callback did not intercept the follow-up read")
+			}
+			if len(recorder.events) != 1 || recorder.events[0].Type != test.eventType {
+				t.Fatalf("events=%+v, want committed %s event", recorder.events, test.eventType)
+			}
+		})
 	}
 }

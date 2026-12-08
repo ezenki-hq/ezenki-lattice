@@ -145,10 +145,8 @@ func (m *module) UpdateAdmin(ctx context.Context, id string, input UpdateAdminIn
 	if err != nil {
 		return Admin{}, err
 	}
+	m.publish(ctx, "admin.updated", AdminEventData{AdminID: id})
 	updated, err := m.GetAdmin(ctx, id)
-	if err == nil {
-		m.publish(ctx, "admin.updated", AdminEventData{AdminID: id})
-	}
 	return updated, err
 }
 func lockSuperAdmin(tx *gorm.DB) error {
