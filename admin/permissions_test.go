@@ -28,7 +28,8 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	dm, _ := data.New(db)
-	p := &permissionModule{definitions: []PermissionDefinition{{Key: "billing.invoice.read", Name: "Read invoices", Description: "View invoices"}}}
+	definition := PermissionDefinition{Key: "billing.invoice.read", Name: "Read invoices", Description: "View invoices"}
+	p := &permissionModule{definitions: []PermissionDefinition{definition, definition}}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	m, _ := New(testConfig())
@@ -42,8 +43,13 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 	if row.Name != "Read invoices" {
 		t.Fatal(row)
 	}
+	var definitionCount int64
+	if err := db.Model(&AdminPermission{}).Where("key = ?", "billing.invoice.read").Count(&definitionCount).Error; err != nil || definitionCount != 1 {
+		t.Fatalf("identical provider definition rows=%d err=%v", definitionCount, err)
+	}
 	p.definitions[0].Name = "View invoices"
 	p.definitions[0].Description = "Updated"
+	p.definitions[1] = p.definitions[0]
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel2()
 	m2, _ := New(testConfig())
