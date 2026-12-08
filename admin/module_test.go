@@ -125,3 +125,50 @@ func (c *setupConsumer) Run(ctx context.Context, manager *core.ModuleManager, _ 
 	<-ctx.Done()
 	return nil
 }
+
+func TestBootstrapConflictRollsBack(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:bootstrap-conflict?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(Models()...); err != nil {
+		t.Fatal(err)
+	}
+	existing := adminRecord{Admin: Admin{ID: "existing", Email: "same@example.com", Name: "Existing", Active: true}, PasswordHash: "preserve"}
+	if err := db.Create(&existing).Error; err != nil {
+		t.Fatal(err)
+	}
+	dm, _ := data.New(db)
+	cfg := testConfig()
+	cfg.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "same@example.com", Name: "Replacement", Password: "new"}
+	m, _ := New(cfg)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}); err == nil {
+		t.Fatal("bootstrap email conflict was accepted")
+	}
+	var roles, permissions int64
+	db.Model(&AdminRole{}).Count(&roles)
+	db.Model(&AdminPermission{}).Count(&permissions)
+	if roles != 0 || permissions != 0 {
+		t.Fatalf("failed bootstrap left role=%d permissions=%d", roles, permissions)
+	}
+	var preserved adminRecord
+	if err := db.First(&preserved, "id = ?", "existing").Error; err != nil || preserved.PasswordHash != "preserve" {
+		t.Fatalf("existing admin changed: %+v err=%v", preserved, err)
+	}
+}
+
+func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:missing-migration?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dm, _ := data.New(db)
+	m, _ := New(testConfig())
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}); err == nil {
+		t.Fatal("Admin Setup accepted missing migration")
+	}
+}

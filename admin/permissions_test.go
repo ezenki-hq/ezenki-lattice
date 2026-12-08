@@ -56,6 +56,15 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 	if row.Name != "View invoices" || row.Description != "Updated" {
 		t.Fatalf("metadata not updated: %+v", row)
 	}
+	ctx3, cancel3 := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel3()
+	m3, _ := New(testConfig())
+	if err := core.RunLattice(ctx3, map[string]core.Module{"data": dm, "admin": m3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.First(&row, "key = ?", "billing.invoice.read").Error; err != nil {
+		t.Fatal("removed provider permission was deleted", err)
+	}
 }
 func TestPermissionProviderConflictFailsSetup(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:permission-conflict?mode=memory&cache=shared"), &gorm.Config{})

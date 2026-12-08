@@ -80,3 +80,31 @@ func TestAdminEventSourceAndContext(t *testing.T) {
 		}
 	}
 }
+
+type directEventRecorder struct{ events []event.Event }
+
+func (r *directEventRecorder) Publish(ctx context.Context, e event.Event) {
+	r.events = append(r.events, e)
+}
+func TestFailedMutationDoesNotPublish(t *testing.T) {
+	m := preparedAdmin(t)
+	recorder := &directEventRecorder{}
+	m.events = recorder
+	m.key = "admin-instance"
+	if _, err := m.CreateAdmin(context.Background(), CreateAdminInput{Email: "unique@example.com", Name: "Safe", Password: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateAdmin(context.Background(), CreateAdminInput{Email: "unique@example.com", Name: "Duplicate", Password: "two"}); err == nil {
+		t.Fatal("duplicate admin creation succeeded")
+	}
+	if len(recorder.events) != 1 {
+		t.Fatalf("events after failed mutation=%d", len(recorder.events))
+	}
+	event := recorder.events[0]
+	if event.Source != "admin-instance" || event.Type != "admin.created" {
+		t.Fatalf("event=%+v", event)
+	}
+	if _, ok := event.Data.(AdminEventData); !ok {
+		t.Fatalf("payload type=%T", event.Data)
+	}
+}
