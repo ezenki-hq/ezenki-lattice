@@ -307,6 +307,45 @@ func TestAdminEventTypesAndSensitiveData(t *testing.T) {
 	}
 }
 
+func TestContinuationPublishesLoginSuccessOnlyAfterCompletion(t *testing.T) {
+	m := preparedAdmin(t)
+	recorder := &directEventRecorder{}
+	m.events = recorder
+	ctx := context.Background()
+	a, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "continuation-event@example.com", Name: "Continuation", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.steps = []stepRegistration{{key: "challenge", step: challengeStep{}}}
+	m.fingerprint = "continuation-event"
+	pending, err := m.Login(ctx, LoginInput{Email: a.Email, Password: "secret"})
+	if err != nil || pending.Action == nil || pending.AccessToken != "" {
+		t.Fatalf("pending authentication=%+v err=%v", pending, err)
+	}
+	for _, item := range recorder.events {
+		if item.Type == "admin.login.succeeded" {
+			t.Fatal("pending action published login success")
+		}
+	}
+	completed, err := m.ContinueAuthentication(ctx, pending.Action.ContinuationToken, map[string]string{"code": "verified"})
+	if err != nil || completed.AccessToken == "" {
+		t.Fatalf("completed authentication=%+v err=%v", completed, err)
+	}
+	successes := 0
+	for _, item := range recorder.events {
+		if item.Type == "admin.login.succeeded" {
+			successes++
+			data, ok := item.Data.(AdminEventData)
+			if !ok || data.AdminID != a.ID {
+				t.Fatalf("login success payload=%T %+v", item.Data, item.Data)
+			}
+		}
+	}
+	if successes != 1 {
+		t.Fatalf("login success events=%d, want one", successes)
+	}
+}
+
 func TestUpdateEventsPublishAfterCommitEvenIfReturnReadFails(t *testing.T) {
 	for _, test := range []struct {
 		name      string

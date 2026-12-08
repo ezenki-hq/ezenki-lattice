@@ -4,6 +4,7 @@ import (
 	"context"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"strings"
 	"testing"
 )
 
@@ -111,6 +112,14 @@ func TestRoleCRUDAndIdempotentAssignments(t *testing.T) {
 	}
 	if _, err := m.CreateRole(ctx, CreateRoleInput{Name: "sUpEr AdMiN"}); err != ErrInvalidInput {
 		t.Fatalf("case-variant reserved role error=%v", err)
+	}
+	tooLongName := strings.Repeat("r", 129)
+	if _, err := m.UpdateRole(ctx, role.ID, UpdateRoleInput{Name: &tooLongName}); err != ErrInvalidInput {
+		t.Fatalf("oversized role name update error=%v", err)
+	}
+	tooLongDescription := strings.Repeat("d", 1025)
+	if _, err := m.UpdateRole(ctx, role.ID, UpdateRoleInput{Description: &tooLongDescription}); err != ErrInvalidInput {
+		t.Fatalf("oversized role description update error=%v", err)
 	}
 }
 
@@ -236,5 +245,11 @@ func TestUnknownPermissionAndMissingParent(t *testing.T) {
 	}
 	if _, err := m.GetAdminPermissions(ctx, "missing-admin", Page{}); err != ErrNotFound {
 		t.Fatalf("missing admin error=%v", err)
+	}
+	if err := m.RemoveRole(ctx, "missing-admin", "missing-role"); err != ErrNotFound {
+		t.Fatalf("remove role with missing parents error=%v", err)
+	}
+	if err := m.RemovePermission(ctx, "missing-role", "missing.permission"); err != ErrNotFound {
+		t.Fatalf("remove permission with missing parents error=%v", err)
 	}
 }

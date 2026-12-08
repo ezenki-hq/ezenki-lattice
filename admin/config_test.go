@@ -30,4 +30,9 @@ func TestConfigValidationAndCopy(t *testing.T) {
 	if _, err := New(bad); err == nil {
 		t.Fatal("accepted duplicate pipeline keys")
 	}
+	bad = cfg
+	bad.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "root@example.com", Name: string(make([]byte, 256)), Password: "secret"}
+	if _, err := New(bad); err == nil {
+		t.Fatal("accepted an initial administrator name beyond the model limit")
+	}
 }

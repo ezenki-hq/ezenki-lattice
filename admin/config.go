@@ -66,8 +66,9 @@ func validateConfig(cfg Config) error {
 		if _, err := normalizeEmail(cfg.InitialSuperAdmin.Email); err != nil {
 			return fmt.Errorf("initial super admin email: %w", err)
 		}
-		if strings.TrimSpace(cfg.InitialSuperAdmin.Name) == "" {
-			return fmt.Errorf("initial super admin name is required")
+		name := strings.TrimSpace(cfg.InitialSuperAdmin.Name)
+		if name == "" || len(name) > 255 {
+			return fmt.Errorf("initial super admin name must contain between 1 and 255 bytes")
 		}
 		if len(cfg.InitialSuperAdmin.Password) == 0 || len(cfg.InitialSuperAdmin.Password) > 1024 {
 			return fmt.Errorf("initial super admin password length must be between 1 and 1024 bytes")

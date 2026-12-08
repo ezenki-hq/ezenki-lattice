@@ -68,12 +68,15 @@ func (m *module) UpdateRole(ctx context.Context, id string, in UpdateRoleInput) 
 	updates := map[string]any{}
 	if in.Name != nil {
 		name := strings.TrimSpace(*in.Name)
-		if name == "" || strings.EqualFold(name, SuperAdminRoleName) && id != SuperAdminRoleID {
+		if name == "" || len(name) > 128 || strings.EqualFold(name, SuperAdminRoleName) && id != SuperAdminRoleID {
 			return AdminRole{}, ErrInvalidInput
 		}
 		updates["name"] = name
 	}
 	if in.Description != nil {
+		if len(*in.Description) > 1024 {
+			return AdminRole{}, ErrInvalidInput
+		}
 		updates["description"] = *in.Description
 	}
 	if len(updates) == 0 {
@@ -123,12 +126,16 @@ func (m *module) AssignRole(ctx context.Context, adminID, roleID string) error {
 		return e
 	}
 	var a adminRecord
-	if db.First(&a, "id = ?", adminID).Error != nil {
+	if err := db.First(&a, "id = ?", adminID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	var r AdminRole
-	if db.First(&r, "id = ?", roleID).Error != nil {
+	if err := db.First(&r, "id = ?", roleID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	var changed bool
 	e = db.Transaction(func(tx *gorm.DB) error {
@@ -150,6 +157,18 @@ func (m *module) RemoveRole(ctx context.Context, adminID, roleID string) error {
 	db, e := m.ready(ctx)
 	if e != nil {
 		return e
+	}
+	var admin adminRecord
+	if err := db.First(&admin, "id = ?", adminID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	var role AdminRole
+	if err := db.First(&role, "id = ?", roleID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	var changed bool
 	e = db.Transaction(func(tx *gorm.DB) error {
@@ -188,6 +207,12 @@ func (m *module) GetAdminRoles(ctx context.Context, id string, p Page) ([]AdminR
 	o, l, e := pageLimit(p)
 	if e != nil {
 		return nil, e
+	}
+	var admin adminRecord
+	if err := db.First(&admin, "id = ?", id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	} else if err != nil {
+		return nil, err
 	}
 	var rows []AdminRole
 	e = db.Table("admin_roles").Joins("JOIN admin_role_assignments ON admin_role_assignments.role_id=admin_roles.id").Where("admin_role_assignments.admin_id = ?", id).Order("admin_roles.name,admin_roles.id").Offset(o).Limit(l).Find(&rows).Error
@@ -272,12 +297,16 @@ func (m *module) AssignPermission(ctx context.Context, roleID, key string) error
 		return ErrProtectedRole
 	}
 	var role AdminRole
-	if db.First(&role, "id = ?", roleID).Error != nil {
+	if err := db.First(&role, "id = ?", roleID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	var p AdminPermission
-	if db.First(&p, "key = ?", key).Error != nil {
+	if err := db.First(&p, "key = ?", key).Error; errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	result := db.Clauses(clauseOnConflict()).Create(&AdminRolePermission{RoleID: roleID, PermissionID: p.ID})
 	e = result.Error
@@ -293,6 +322,18 @@ func (m *module) RemovePermission(ctx context.Context, roleID, key string) error
 	db, e := m.ready(ctx)
 	if e != nil {
 		return e
+	}
+	var role AdminRole
+	if err := db.First(&role, "id = ?", roleID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	var permission AdminPermission
+	if err := db.First(&permission, "key = ?", key).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
 	}
 	result := db.Where("role_id = ? AND permission_id IN (SELECT id FROM admin_permissions WHERE key = ?)", roleID, key).Delete(&AdminRolePermission{})
 	e = result.Error

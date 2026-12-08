@@ -56,6 +56,7 @@ func New(cfg Config) (Module, error) {
 			return nil, err
 		}
 		initial.Email = email
+		initial.Name = strings.TrimSpace(initial.Name)
 		hash, err := hashPassword(initial.Password)
 		if err != nil {
 			return nil, err
