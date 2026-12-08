@@ -149,6 +149,7 @@ func (m *module) RemoveRole(ctx context.Context, adminID, roleID string) error {
 	if e != nil {
 		return e
 	}
+	var changed bool
 	e = db.Transaction(func(tx *gorm.DB) error {
 		if roleID == SuperAdminRoleID {
 			if e := lockSuperAdmin(tx); e != nil {
@@ -168,9 +169,11 @@ func (m *module) RemoveRole(ctx context.Context, adminID, roleID string) error {
 				}
 			}
 		}
-		return tx.Where("admin_id = ? AND role_id = ?", adminID, roleID).Delete(&AdminRoleAssignment{}).Error
+		result := tx.Where("admin_id = ? AND role_id = ?", adminID, roleID).Delete(&AdminRoleAssignment{})
+		changed = result.RowsAffected > 0
+		return result.Error
 	})
-	if e == nil {
+	if e == nil && changed {
 		m.publish(ctx, "admin.role.removed", RoleAssignmentEventData{AdminID: adminID, RoleID: roleID})
 	}
 	return e
