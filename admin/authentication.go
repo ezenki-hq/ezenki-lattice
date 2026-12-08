@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"strings"
 	"time"
 )
@@ -58,8 +59,11 @@ func (m *module) BeginAuthentication(ctx context.Context, id string, payload any
 		return AuthenticationResult{}, err
 	}
 	var record adminRecord
-	if db.First(&record, "id = ?", id).Error != nil {
-		return AuthenticationResult{}, ErrNotFound
+	if err := db.First(&record, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return AuthenticationResult{}, ErrNotFound
+		}
+		return AuthenticationResult{}, err
 	}
 	if !record.Active {
 		return AuthenticationResult{}, ErrInactive
@@ -97,6 +101,9 @@ func (m *module) runSteps(ctx context.Context, a Admin, start int, continuing bo
 		case StepDenied:
 			return AuthenticationResult{}, ErrAuthenticationDenied
 		case StepActionRequired:
+			if (len(result.State) > 0 && !json.Valid(result.State)) || (len(result.Data) > 0 && !json.Valid(result.Data)) {
+				return AuthenticationResult{}, ErrAuthenticationDenied
+			}
 			if strings.TrimSpace(result.ActionKey) == "" {
 				return AuthenticationResult{}, ErrAuthenticationDenied
 			}
@@ -141,9 +148,7 @@ func (m *module) runSteps(ctx context.Context, a Admin, start int, continuing bo
 	}
 	var custom any
 	if len(payload) > 0 {
-		if err := json.Unmarshal(payload, &custom); err != nil {
-			return AuthenticationResult{}, err
-		}
+		custom = json.RawMessage(payload)
 	}
 	token, err := m.issueToken(ctx, a.ID, 0, custom)
 	if err != nil {

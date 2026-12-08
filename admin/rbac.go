@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -35,8 +36,11 @@ func (m *module) GetRole(ctx context.Context, id string) (AdminRole, error) {
 		return AdminRole{}, e
 	}
 	var r AdminRole
-	if db.First(&r, "id = ?", id).Error != nil {
-		return r, ErrNotFound
+	if err := db.First(&r, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return r, ErrNotFound
+		}
+		return r, err
 	}
 	return r, nil
 }
@@ -231,7 +235,13 @@ func (m *module) GetAdminPermissions(ctx context.Context, id string, p Page) ([]
 		return nil, e
 	}
 	var a adminRecord
-	if db.First(&a, "id = ?", id).Error != nil || !a.Active {
+	if err := db.First(&a, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return []AdminPermission{}, nil
+		}
+		return nil, err
+	}
+	if !a.Active {
 		return []AdminPermission{}, nil
 	}
 	var rows []AdminPermission

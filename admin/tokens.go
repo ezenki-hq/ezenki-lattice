@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/gorm"
 	"time"
 )
 
@@ -18,7 +19,10 @@ func (m *module) GenerateToken(ctx context.Context, id string, options TokenOpti
 	}
 	var admin adminRecord
 	if err := db.First(&admin, "id = ?", id).Error; err != nil {
-		return "", ErrNotFound
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", ErrNotFound
+		}
+		return "", err
 	}
 	if !admin.Active {
 		return "", ErrInactive

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -61,7 +62,10 @@ func (m *module) GetAdmin(ctx context.Context, id string) (Admin, error) {
 	}
 	var record adminRecord
 	if err := db.First(&record, "id = ?", id).Error; err != nil {
-		return Admin{}, ErrNotFound
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return Admin{}, ErrNotFound
+		}
+		return Admin{}, err
 	}
 	return record.Admin, nil
 }

@@ -27,7 +27,7 @@ func TestLoginContinuationIssuesTokenOnlyAfterStep(t *testing.T) {
 	}
 	m.steps = []stepRegistration{{key: "challenge", step: challengeStep{}}}
 	m.fingerprint = "test-pipeline"
-	first, err := m.Login(context.Background(), LoginInput{Email: a.Email, Password: "secret", Payload: map[string]string{"app": "x"}})
+	first, err := m.Login(context.Background(), LoginInput{Email: a.Email, Password: "secret", Payload: json.RawMessage(`{"count":9007199254740993}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestLoginContinuationIssuesTokenOnlyAfterStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(claims.Payload) != `{"app":"x"}` {
+	if string(claims.Payload) != `{"count":9007199254740993}` {
 		t.Fatalf("payload=%s", claims.Payload)
 	}
 	if _, err := m.ContinueAuthentication(context.Background(), first.Action.ContinuationToken, nil); err == nil {
@@ -157,5 +157,22 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	if _, err := m.Login(context.Background(), LoginInput{Email: "LIMIT@example.com", Password: "bad"}); err != ErrRateLimited {
 		t.Fatalf("second attempt err=%v", err)
+	}
+}
+
+type invalidActionStep struct{}
+
+func (invalidActionStep) Authenticate(context.Context, AuthenticationStepRequest) (AuthenticationStepResult, error) {
+	return AuthenticationStepResult{Status: StepActionRequired, ActionKey: "invalid", Data: json.RawMessage("{")}, nil
+}
+func TestInvalidExtensionJSONFailsClosed(t *testing.T) {
+	m := preparedAdmin(t)
+	a, err := m.CreateAdmin(context.Background(), CreateAdminInput{Email: "invalid-json@example.com", Name: "Invalid", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.steps = []stepRegistration{{key: "bad", step: invalidActionStep{}}}
+	if _, err := m.BeginAuthentication(context.Background(), a.ID, nil); err != ErrAuthenticationDenied {
+		t.Fatalf("invalid action data error=%v", err)
 	}
 }
