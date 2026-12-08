@@ -41,8 +41,12 @@ func (m *module) Login(ctx context.Context, input LoginInput) (AuthenticationRes
 	}
 	var record adminRecord
 	queryErr := db.First(&record, "email = ?", email).Error
-	if queryErr != nil || !record.Active || !verifyPassword(record.PasswordHash, input.Password) {
-		_ = verifyPassword(dummyPasswordHash, input.Password)
+	encodedHash := record.PasswordHash
+	if queryErr != nil {
+		encodedHash = dummyPasswordHash
+	}
+	passwordMatches := verifyPassword(encodedHash, input.Password)
+	if queryErr != nil || !record.Active || !passwordMatches {
 		m.publish(ctx, "admin.login.failed", LoginFailureEventData{Reason: "credentials"})
 		return AuthenticationResult{}, ErrInvalidCredentials
 	}
