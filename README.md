@@ -9,3 +9,4 @@ This repository contains independent projects. Each project has its own `go.mod`
 - [`http/`](http/README.md) hosts Chi and Huma routes from discovered modules on one or more HTTP listeners. It depends on Core, Chi, and Huma.
 
 - [`event/`](event/README.md) provides asynchronous in-process event publishing and source-key subscriptions. It depends on Core.
+- [`admin/`](admin/README.md) provides administrator authentication, role-based access control, and event integration. It depends on Core and Data, and optionally uses Event.

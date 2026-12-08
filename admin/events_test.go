@@ -7,20 +7,25 @@ import (
 	"github.com/ezenki-hq/ezenki-lattice/event"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"sync"
 	"testing"
 	"time"
 )
 
 type eventRecorder struct {
-	ch  chan event.Event
-	ctx context.Context
+	ch    chan event.Event
+	once  sync.Once
+	ready chan struct{}
+	ctx   context.Context
 }
 
 func (r *eventRecorder) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
+	r.once.Do(func() { r.ctx = ctx; close(r.ready) })
 	<-ctx.Done()
 	return nil
 }
 func (r *eventRecorder) Publish(ctx context.Context, e event.Event) {
+	<-r.ready
 	if ctx != r.ctx {
 		panic("context not propagated")
 	}
@@ -30,7 +35,6 @@ func (r *eventRecorder) Publish(ctx context.Context, e event.Event) {
 type eventCreator struct{ rec *eventRecorder }
 
 func (c *eventCreator) Run(ctx context.Context, mgr *core.ModuleManager, _ string) error {
-	c.rec.ctx = ctx
 	var provider AdminProvider
 	for _, p := range mgr.FindModules[AdminProvider]() {
 		provider = p
@@ -50,7 +54,7 @@ func TestAdminEventSourceAndContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	dm, _ := data.New(db)
-	rec := &eventRecorder{ch: make(chan event.Event, 4)}
+	rec := &eventRecorder{ch: make(chan event.Event, 4), ready: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	m, _ := New(testConfig())
