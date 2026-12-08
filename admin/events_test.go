@@ -9,6 +9,7 @@ import (
 	"github.com/ezenki-hq/ezenki-lattice/event"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -83,6 +84,65 @@ func TestAdminEventSourceAndContext(t *testing.T) {
 			t.Fatal("admin.created not published")
 		}
 	}
+}
+
+func TestBootstrapEventsAndOperationWithoutEventProvider(t *testing.T) {
+	t.Run("bootstrap events", func(t *testing.T) {
+		db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "bootstrap-events.sqlite")), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AutoMigrate(Models()...); err != nil {
+			t.Fatal(err)
+		}
+		dm, _ := data.New(db)
+		recorder := &eventRecorder{ch: make(chan event.Event, 4), ready: make(chan struct{})}
+		cfg := testConfig()
+		cfg.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "bootstrap-events@example.com", Name: "Bootstrap", Password: "secret"}
+		m, _ := New(cfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		latticeDone := make(chan error, 1)
+		go func() {
+			latticeDone <- core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m, "events": recorder})
+		}()
+		want := map[string]bool{"admin.role.created": true, "admin.created": true, "admin.role.assigned": true}
+		for len(want) > 0 {
+			select {
+			case item := <-recorder.ch:
+				if item.Source != "admin" {
+					t.Fatalf("bootstrap event source=%q", item.Source)
+				}
+				delete(want, item.Type)
+			case err := <-latticeDone:
+				cancel()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Fatal("Lattice stopped before publishing bootstrap events")
+			case <-time.After(5 * time.Second):
+				cancel()
+				t.Fatalf("missing bootstrap events: %v", want)
+			}
+		}
+		cancel()
+		if err := <-latticeDone; err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("no Event provider", func(t *testing.T) {
+		m := preparedAdmin(t)
+		ctx := context.Background()
+		account, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "without-events@example.com", Name: "No Events", Password: "secret"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := m.Login(ctx, LoginInput{Email: account.Email, Password: "secret"}); err != nil {
+			t.Fatalf("login without Event provider: %v", err)
+		}
+		if _, err := m.GenerateToken(ctx, account.ID, TokenOptions{}); err != nil {
+			t.Fatalf("token generation without Event provider: %v", err)
+		}
+	})
 }
 
 type directEventRecorder struct{ events []event.Event }

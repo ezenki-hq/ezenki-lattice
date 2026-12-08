@@ -6,6 +6,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -72,6 +73,56 @@ func TestAdminEmailUniqueness(t *testing.T) {
 		if i == 1 && err == nil {
 			t.Fatal("duplicate normalized email accepted")
 		}
+	}
+}
+
+func TestConcurrentChangePasswordOnlyOneStaleUpdateCommits(t *testing.T) {
+	m := preparedAdmin(t)
+	a, err := m.CreateAdmin(context.Background(), CreateAdminInput{Email: "concurrent-password@example.com", Name: "Concurrent", Password: "current"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var workers sync.WaitGroup
+	for _, password := range []string{"first-new", "second-new"} {
+		workers.Add(1)
+		go func(password string) {
+			defer workers.Done()
+			<-start
+			results <- m.ChangePassword(context.Background(), a.ID, "current", password)
+		}(password)
+	}
+	close(start)
+	workers.Wait()
+	close(results)
+	var succeeded int
+	var newPasswords []string
+	for _, password := range []string{"first-new", "second-new"} {
+		newPasswords = append(newPasswords, password)
+	}
+	for err := range results {
+		if err == nil {
+			succeeded++
+		} else if err != ErrConflict {
+			t.Fatalf("stale concurrent password update error=%v, want ErrConflict", err)
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("successful password changes=%d, want exactly one", succeeded)
+	}
+	var record adminRecord
+	if err := m.db.First(&record, "id = ?", a.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	valid := 0
+	for _, password := range newPasswords {
+		if verifyPassword(record.PasswordHash, password) {
+			valid++
+		}
+	}
+	if valid != 1 {
+		t.Fatalf("valid new passwords=%d, want exactly one", valid)
 	}
 }
 

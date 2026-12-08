@@ -63,6 +63,86 @@ func TestRolePermissionUnionAndLiveUpdates(t *testing.T) {
 		t.Fatalf("inactive admin has permission: %v %v", has, err)
 	}
 }
+
+func TestRoleCRUDAndIdempotentAssignments(t *testing.T) {
+	m := preparedAdmin(t)
+	ctx := context.Background()
+	a, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "role-crud@example.com", Name: "Roles", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	role, err := m.CreateRole(ctx, CreateRoleInput{Name: "  editor  ", Description: "edit content"})
+	if err != nil || role.Name != "editor" {
+		t.Fatalf("role=%+v err=%v", role, err)
+	}
+	if _, err := m.GetRole(ctx, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AssignRole(ctx, a.ID, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AssignRole(ctx, a.ID, role.ID); err != nil {
+		t.Fatalf("duplicate role assignment was not a no-op: %v", err)
+	}
+	adminRoles, err := m.GetAdminRoles(ctx, a.ID, Page{})
+	if err != nil || len(adminRoles) != 1 || adminRoles[0].ID != role.ID {
+		t.Fatalf("admin roles=%v err=%v", adminRoles, err)
+	}
+	name, description := "publisher", "publish content"
+	updated, err := m.UpdateRole(ctx, role.ID, UpdateRoleInput{Name: &name, Description: &description})
+	if err != nil || updated.Name != name || updated.Description != description {
+		t.Fatalf("updated role=%+v err=%v", updated, err)
+	}
+	roles, err := m.ListRoles(ctx, Page{Limit: 1})
+	if err != nil || len(roles) != 1 {
+		t.Fatalf("paged roles=%v err=%v", roles, err)
+	}
+	if err := m.RemoveRole(ctx, a.ID, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RemoveRole(ctx, a.ID, role.ID); err != nil {
+		t.Fatalf("removing absent role assignment was not a no-op: %v", err)
+	}
+	if err := m.DeleteRole(ctx, role.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteRole(ctx, role.ID); err != ErrNotFound {
+		t.Fatalf("deleting missing role error=%v", err)
+	}
+	if _, err := m.CreateRole(ctx, CreateRoleInput{Name: "sUpEr AdMiN"}); err != ErrInvalidInput {
+		t.Fatalf("case-variant reserved role error=%v", err)
+	}
+}
+
+func TestProtectedSuperAdminRoleBehavior(t *testing.T) {
+	m := preparedAdmin(t)
+	ctx := context.Background()
+	if err := m.db.Create(&AdminRole{ID: SuperAdminRoleID, Name: SuperAdminRoleName, Description: "protected"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteRole(ctx, SuperAdminRoleID); err != ErrProtectedRole {
+		t.Fatalf("delete protected role error=%v", err)
+	}
+	name := "Changed"
+	if _, err := m.UpdateRole(ctx, SuperAdminRoleID, UpdateRoleInput{Name: &name}); err != ErrProtectedRole {
+		t.Fatalf("rename protected role error=%v", err)
+	}
+	description := "Updated description"
+	updated, err := m.UpdateRole(ctx, SuperAdminRoleID, UpdateRoleInput{Description: &description})
+	if err != nil || updated.Description != description {
+		t.Fatalf("protected role description update=%+v err=%v", updated, err)
+	}
+	if err := m.testInsertPermission("rbac.read"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.AssignPermission(ctx, SuperAdminRoleID, "rbac.read"); err != ErrProtectedRole {
+		t.Fatalf("explicit protected permission assignment error=%v", err)
+	}
+	permissions, err := m.GetRolePermissions(ctx, SuperAdminRoleID, Page{})
+	if err != nil || len(permissions) == 0 {
+		t.Fatalf("implicit Super Admin permissions=%v err=%v", permissions, err)
+	}
+}
 func (m *module) testInsertPermission(key string) error {
 	id, err := newID()
 	if err != nil {

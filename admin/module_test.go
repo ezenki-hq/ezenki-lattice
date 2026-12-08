@@ -172,3 +172,55 @@ func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
 		t.Fatal("Admin Setup accepted missing migration")
 	}
 }
+
+type conflictingAdminModel struct{ Value string }
+
+func TestSetupRejectsMissingDuplicateDataAndModelCollision(t *testing.T) {
+	t.Run("missing Data", func(t *testing.T) {
+		m, err := New(testConfig())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := core.RunLattice(ctx, map[string]core.Module{"admin": m}); err == nil {
+			t.Fatal("Setup accepted missing Data module")
+		}
+	})
+	t.Run("duplicate Data", func(t *testing.T) {
+		db, err := gorm.Open(sqlite.Open("file:admin-duplicate-data?mode=memory&cache=shared"), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AutoMigrate(Models()...); err != nil {
+			t.Fatal(err)
+		}
+		first, _ := data.New(db)
+		second, _ := data.New(db)
+		m, _ := New(testConfig())
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := core.RunLattice(ctx, map[string]core.Module{"data-one": first, "data-two": second, "admin": m}); err == nil {
+			t.Fatal("Setup accepted multiple Data modules")
+		}
+	})
+	t.Run("model key collision", func(t *testing.T) {
+		db, err := gorm.Open(sqlite.Open("file:admin-model-collision?mode=memory&cache=shared"), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AutoMigrate(Models()...); err != nil {
+			t.Fatal(err)
+		}
+		dm, _ := data.New(db)
+		if err := dm.AddModels(map[string]any{modelAdmin: conflictingAdminModel{}}); err != nil {
+			t.Fatal(err)
+		}
+		m, _ := New(testConfig())
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}); err == nil {
+			t.Fatal("Setup accepted incompatible Admin model registration")
+		}
+	})
+}

@@ -47,10 +47,31 @@ func TestConfiguredPipelineDiscoveryAndOrder(t *testing.T) {
 	cfg.AuthenticationPipeline = []string{"second", "first"}
 	cfg.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "pipeline@example.com", Name: "Pipeline", Password: "secret"}
 	m, _ := New(cfg)
-	checker := &pipelineRunner{order: &order}
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m, "first": orderedAuthStep{key: "first", order: &order}, "second": orderedAuthStep{key: "second", order: &order}, "runner": checker}); err != nil {
+	completed := make(chan error, 1)
+	checker := &pipelineRunner{completed: completed}
+	ctx, cancel := context.WithCancel(context.Background())
+	latticeDone := make(chan error, 1)
+	go func() {
+		latticeDone <- core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m, "first": orderedAuthStep{key: "first", order: &order}, "second": orderedAuthStep{key: "second", order: &order}, "runner": checker})
+	}()
+	select {
+	case err := <-completed:
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+	case err := <-latticeDone:
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Fatal("Lattice stopped before the Run consumer completed")
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("timed out waiting for pipeline consumer")
+	}
+	cancel()
+	if err := <-latticeDone; err != nil {
 		t.Fatal(err)
 	}
 	if len(order) != 2 || order[0] != "second" || order[1] != "first" {
@@ -58,7 +79,7 @@ func TestConfiguredPipelineDiscoveryAndOrder(t *testing.T) {
 	}
 }
 
-type pipelineRunner struct{ order *[]string }
+type pipelineRunner struct{ completed chan<- error }
 
 func (p *pipelineRunner) Run(ctx context.Context, manager *core.ModuleManager, _ string) error {
 	var provider AdminProvider
@@ -74,6 +95,7 @@ func (p *pipelineRunner) Run(ctx context.Context, manager *core.ModuleManager, _
 		return err
 	}
 	_, err := provider.BeginAuthentication(ctx, record.ID, nil)
+	p.completed <- err
 	return err
 }
 func TestPipelineSetupRejectsMissingOrInvalidModules(t *testing.T) {
