@@ -128,6 +128,7 @@ func (m *module) AssignRole(ctx context.Context, adminID, roleID string) error {
 	if db.First(&r, "id = ?", roleID).Error != nil {
 		return ErrNotFound
 	}
+	var changed bool
 	e = db.Transaction(func(tx *gorm.DB) error {
 		if roleID == SuperAdminRoleID {
 			if e := lockSuperAdmin(tx); e != nil {
@@ -135,9 +136,10 @@ func (m *module) AssignRole(ctx context.Context, adminID, roleID string) error {
 			}
 		}
 		res := tx.Clauses(clauseOnConflict()).Create(&AdminRoleAssignment{AdminID: adminID, RoleID: roleID})
+		changed = res.RowsAffected == 1
 		return res.Error
 	})
-	if e == nil {
+	if e == nil && changed {
 		m.publish(ctx, "admin.role.assigned", RoleAssignmentEventData{AdminID: adminID, RoleID: roleID})
 	}
 	return e
@@ -257,8 +259,9 @@ func (m *module) AssignPermission(ctx context.Context, roleID, key string) error
 	if db.First(&p, "key = ?", key).Error != nil {
 		return ErrNotFound
 	}
-	e = db.Clauses(clauseOnConflict()).Create(&AdminRolePermission{RoleID: roleID, PermissionID: p.ID}).Error
-	if e == nil {
+	result := db.Clauses(clauseOnConflict()).Create(&AdminRolePermission{RoleID: roleID, PermissionID: p.ID})
+	e = result.Error
+	if e == nil && result.RowsAffected == 1 {
 		m.publish(ctx, "admin.permission.assigned", PermissionAssignmentEventData{RoleID: roleID, PermissionKey: key})
 	}
 	return e
@@ -271,8 +274,9 @@ func (m *module) RemovePermission(ctx context.Context, roleID, key string) error
 	if e != nil {
 		return e
 	}
-	e = db.Where("role_id = ? AND permission_id IN (SELECT id FROM admin_permissions WHERE key = ?)", roleID, key).Delete(&AdminRolePermission{}).Error
-	if e == nil {
+	result := db.Where("role_id = ? AND permission_id IN (SELECT id FROM admin_permissions WHERE key = ?)", roleID, key).Delete(&AdminRolePermission{})
+	e = result.Error
+	if e == nil && result.RowsAffected > 0 {
 		m.publish(ctx, "admin.permission.removed", PermissionAssignmentEventData{RoleID: roleID, PermissionKey: key})
 	}
 	return e

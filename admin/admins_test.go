@@ -4,12 +4,14 @@ import (
 	"context"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+	"strings"
 	"testing"
 )
 
 func preparedAdmin(t *testing.T) *module {
 	t.Helper()
-	db, err := gorm.Open(sqlite.Open("file:crudtest?mode=memory&cache=shared"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +23,7 @@ func preparedAdmin(t *testing.T) *module {
 		t.Fatal(err)
 	}
 	m := value.(*module)
-	m.db = db
+	m.db = db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	return m
 }
 func TestAdminCRUD(t *testing.T) {
@@ -70,5 +72,30 @@ func TestAdminEmailUniqueness(t *testing.T) {
 		if i == 1 && err == nil {
 			t.Fatal("duplicate normalized email accepted")
 		}
+	}
+}
+
+func TestLastSuperAdminProtection(t *testing.T) {
+	m := preparedAdmin(t)
+	ctx := context.Background()
+	root, err := m.CreateAdmin(ctx, CreateAdminInput{Email: "only-root@example.com", Name: "Root", Password: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.db.Create(&AdminRole{ID: SuperAdminRoleID, Name: SuperAdminRoleName}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.db.Create(&AdminRoleAssignment{AdminID: root.ID, RoleID: SuperAdminRoleID}).Error; err != nil {
+		t.Fatal(err)
+	}
+	inactive := false
+	if _, err := m.UpdateAdmin(ctx, root.ID, UpdateAdminInput{Active: &inactive}); err != ErrLastSuperAdmin {
+		t.Fatalf("deactivate last super admin err=%v", err)
+	}
+	if err := m.DeleteAdmin(ctx, root.ID); err != ErrLastSuperAdmin {
+		t.Fatalf("delete last super admin err=%v", err)
+	}
+	if err := m.RemoveRole(ctx, root.ID, SuperAdminRoleID); err != ErrLastSuperAdmin {
+		t.Fatalf("remove last super admin role err=%v", err)
 	}
 }
