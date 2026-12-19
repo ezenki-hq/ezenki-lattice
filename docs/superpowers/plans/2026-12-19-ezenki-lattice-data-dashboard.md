@@ -68,7 +68,7 @@ Every new Go behavior file gets the focused `_test.go` file named in its task. H
 
 **Interfaces:** Produce `type ModelRegistration struct { Model any; DashboardExcluded bool }` and `func (*ModelDefinition) DashboardExcluded() bool`. Existing Data methods and model helper behavior remain unchanged.
 
-- [ ] **Write failing tests** `TestModelRegistrationDescriptor`, `TestRegistrationDescriptorAtomicity`, `TestDescriptorPreservesTypedHelpers`. Include these cases in table tests:
+- [x] **Write failing tests** `TestModelRegistrationDescriptor`, `TestRegistrationDescriptorAtomicity`, `TestDescriptorPreservesTypedHelpers`. Include these cases in table tests:
 
 ```go
 // map value                                excluded / valid
@@ -81,10 +81,10 @@ data.ModelRegistration{Model: data.ModelRegistration{Model: Article{}}} // inval
 ```
 
 Assert Type/Schema/New/NewSlice/interface discovery still describe Article, schema pointer identity is retained, wrapped invalid models and duplicates publish no siblings, and descriptor mutation after registration cannot change the stored flag. Extend concurrent registry coverage to mixed plain/wrapped registrations.
-- [ ] **Run failing tests:** `cd /workspace/data && /usr/local/go/bin/go test ./... -run 'Test(ModelRegistrationDescriptor|RegistrationDescriptorAtomicity|DescriptorPreservesTypedHelpers)'`; expect missing descriptor/accessor failures.
-- [ ] **Implement** descriptor unwrapping before existing type/schema parsing; save the boolean in ModelDefinition at publication. Reject nested descriptors, including pointer nesting. Do not change schema metadata or broaden the Module interface. Document included-by-default behavior and descriptor examples.
-- [ ] **Verify:** Data `go test ./...`, `go test -race ./...`, `go vet ./...` pass.
-- [ ] **Commit:** `feat(data): support dashboard exclusions during model registration`.
+- [x] **Run failing tests:** `cd /workspace/data && /usr/local/go/bin/go test ./... -run 'Test(ModelRegistrationDescriptor|RegistrationDescriptorAtomicity|DescriptorPreservesTypedHelpers)'`; expect missing descriptor/accessor failures.
+- [x] **Implement** descriptor unwrapping before existing type/schema parsing; save the boolean in ModelDefinition at publication. Reject nested descriptors, including pointer nesting. Do not change schema metadata or broaden the Module interface. Document included-by-default behavior and descriptor examples.
+- [x] **Verify:** Data `go test ./...`, `go test -race ./...`, `go vet ./...` pass.
+- [x] **Commit:** `feat(data): support dashboard exclusions during model registration`.
 
 ### Task 2: Make Admin own its model exclusions
 

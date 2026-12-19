@@ -48,6 +48,10 @@ func (m *module) AddModels(models map[string]any) error {
 	defer m.parseMu.Unlock()
 	prepared := make(map[string]*ModelDefinition, len(models))
 	for key, model := range models {
+		model, dashboardExcluded, err := unwrapModelRegistration(model)
+		if err != nil {
+			return fmt.Errorf("model %q: %w", key, err)
+		}
 		modelType, err := modelStructType(model)
 		if err != nil {
 			return fmt.Errorf("model %q: %w", key, err)
@@ -56,7 +60,7 @@ func (m *module) AddModels(models map[string]any) error {
 		if err := statement.Parse(reflect.New(modelType).Interface()); err != nil {
 			return fmt.Errorf("model %q: parse GORM schema for %s: %w", key, modelType, err)
 		}
-		prepared[key] = &ModelDefinition{key: key, modelType: modelType, schema: statement.Schema}
+		prepared[key] = &ModelDefinition{key: key, modelType: modelType, schema: statement.Schema, dashboardExcluded: dashboardExcluded}
 	}
 
 	m.mu.Lock()
@@ -127,9 +131,10 @@ func modelStructType(model any) (reflect.Type, error) {
 
 // ModelDefinition describes a registered Go model and its GORM schema.
 type ModelDefinition struct {
-	key       string
-	modelType reflect.Type
-	schema    *schema.Schema
+	key               string
+	modelType         reflect.Type
+	schema            *schema.Schema
+	dashboardExcluded bool
 }
 
 // Key returns the model's registry key.
@@ -140,3 +145,7 @@ func (m *ModelDefinition) Type() reflect.Type { return m.modelType }
 
 // Schema returns GORM's parsed schema. Treat the shared schema as read-only.
 func (m *ModelDefinition) Schema() *schema.Schema { return m.schema }
+
+// DashboardExcluded reports whether this registration is unavailable to the
+// optional data dashboard. The model remains registered and usable by Data.
+func (m *ModelDefinition) DashboardExcluded() bool { return m.dashboardExcluded }
