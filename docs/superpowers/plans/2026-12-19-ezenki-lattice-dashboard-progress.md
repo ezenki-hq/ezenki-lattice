@@ -5,7 +5,7 @@
 - Model phase: Sol planning; waiting for plan review and the user's switch to Luna.
 - Approved design: `docs/superpowers/specs/2026-12-19-ezenki-lattice-dashboard-design.md` (approved 2026-12-19).
 - Plan: `docs/superpowers/plans/2026-12-19-ezenki-lattice-dashboard.md`.
-- Execution: native via superpowers:executing-plans in Luna; Tasks 1–4 complete, Task 5 next.
+- Execution: native via superpowers:executing-plans in Luna; Tasks 1–5 complete, Task 6 next.
 - Checkout: `/workspace`, branch `2026-12-19-ezenki-lattice-dashboard`. No linked worktree was created; no merge is pending.
 - Preserve modified `codex-exec.sh` and untracked `docs/mockups/`.
 
@@ -46,8 +46,9 @@ compaction; this planning handoff is not implementation completion.
   IDs/navigation/widgets, records Chi routes and rejects duplicate patterns,
   then publishes one prepared namespaced handler. Focused setup/router/namespace
   tests, full tests, race, vet and formatting passed. `go mod tidy` completed.
-- Task 4: complete; commit `feat(dashboard): embed compiled local frontend resources`. Resource/template isolation, path validation, embedded assets, local pinned dependencies, build script, and notices are in `dashboard/`. `npm ci` passed; two `npm run build` runs produced identical `static/dist` SHA-256 manifests; `/usr/local/go/bin/go test -count=1 ./...`, `go vet ./...`, and `git diff --check` passed. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-4-tests.log`.
-- Tasks 5–10: pending.
+- Task 4: complete; commit `feat(dashboard): embed compiled local frontend resources` plus `d7f1c7a` branding asset isolation coverage. Resource/template isolation, path validation, embedded assets, local pinned dependencies, build script, and notices are in `dashboard/`. `npm ci` passed; two `npm run build` runs produced identical `static/dist` SHA-256 manifests; `/usr/local/go/bin/go test -count=1 ./...`, `go vet ./...`, and `git diff --check` passed. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-4-tests.log`.
+- Task 5: complete; shared mockup shell, helper templates, grouped navigation, safe full/fragment/history rendering, widgets/fallbacks, shared routes and base-path landing validation are implemented. `/usr/local/go/bin/go test -run 'Test(Rendering|Navigation|Overview)' -count=1 ./...`, full dashboard suite, and `go vet ./...` passed. Frontend was rebuilt twice with matching SHA-256 manifests.
+- Tasks 6–10: pending.
 
 ## Current implementation handoff
 

@@ -4,12 +4,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/go-chi/chi/v5"
+	"testing/fstest"
 )
 
 type stubAdmin struct {
@@ -38,20 +40,33 @@ func (componentModule) Run(ctx context.Context, _ *core.ModuleManager, _ string)
 }
 
 type testComponent struct {
-	id       string
-	nav      []NavigationEntry
-	route    func()
-	register func(chi.Router)
+	id              string
+	nav             []NavigationEntry
+	route           func()
+	register        func(chi.Router)
+	registerContext func(chi.Router, *ComponentContext)
+	resources       *Resources
+	context         *ComponentContext
 }
 
 func (c *testComponent) ID() string                    { return c.id }
 func (c *testComponent) Navigation() []NavigationEntry { return c.nav }
-func (c *testComponent) RegisterRoutes(router chi.Router, _ *ComponentContext) error {
+func (c *testComponent) DashboardResources() Resources {
+	if c.resources == nil {
+		return Resources{}
+	}
+	return *c.resources
+}
+func (c *testComponent) RegisterRoutes(router chi.Router, ctx *ComponentContext) error {
+	c.context = ctx
 	if c.route != nil {
 		c.route()
 	}
 	if c.register != nil {
 		c.register(router)
+	}
+	if c.registerContext != nil {
+		c.registerContext(router, ctx)
 	}
 	return nil
 }
@@ -212,5 +227,88 @@ func TestRegisterRoutesBeforeSetupIsUnavailable(t *testing.T) {
 	router.ServeHTTP(r, httptest.NewRequest("GET", "/admin/overview", nil))
 	if r.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status=%d", r.Code)
+	}
+}
+
+func TestSharedOverviewAndEmbeddedAssetRoutes(t *testing.T) {
+	resources := Resources{Templates: fstest.MapFS{"page.gohtml": {Data: []byte(`{{define "page"}}<article><h1>{{.Title}}</h1><p>reports content</p></article>{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}}
+	component := &testComponent{id: "reports", resources: &resources, nav: []NavigationEntry{{ID: "home", Label: "Reports", Icon: "chart"}}, registerContext: func(r chi.Router, c *ComponentContext) {
+		r.Get("/", func(w http.ResponseWriter, req *http.Request) {
+			if err := c.Render(w, req, Page{Template: "page", Title: "Reports", NavigationID: "home"}); err != nil {
+				c.Error(w, req, 500, "failed")
+			}
+		})
+	}}
+	m, err := New(Config{BasePath: "/nested/admin", ApplicationName: "Lattice Test", CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
+		t.Fatal(err)
+	}
+	router := chi.NewRouter()
+	m.RegisterRoutes(nil, router)
+	for _, tc := range []struct {
+		path     string
+		status   int
+		contains string
+		hx       bool
+	}{{"/nested/admin/overview", 200, "Available components", false}, {"/nested/admin/assets/dashboard/dashboard.css", 200, "dashboard-sidebar", false}, {"/nested/admin/assets/branding/logo.svg", 200, "<svg", false}, {"/nested/admin/", 303, "/nested/admin/overview", false}, {"/nested/admin/components/reports/", 200, "<!doctype html>", false}, {"/nested/admin/components/reports/", 200, "hx-swap-oob", true}} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		if tc.hx {
+			req.Header.Set("HX-Request", "true")
+		}
+		router.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Fatalf("%s status=%d body=%q", tc.path, rec.Code, rec.Body.String())
+		}
+		if tc.contains != "" && !strings.Contains(rec.Body.String(), tc.contains) {
+			t.Errorf("%s lacks %q", tc.path, tc.contains)
+		}
+	}
+}
+
+func TestFullDocumentsLoadNamespacedComponentAssetsOnce(t *testing.T) {
+	first := Resources{Templates: fstest.MapFS{"page.gohtml": {Data: []byte(`{{define "page"}}content{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}, Assets: fstest.MapFS{"app.css": {Data: []byte(".first{}")}, "app.js": {Data: []byte("window.first=true")}}, Stylesheets: []string{"app.css"}, Scripts: []string{"app.js"}}
+	second := Resources{Templates: fstest.MapFS{"page.gohtml": {Data: []byte(`{{define "page"}}content{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}, Assets: fstest.MapFS{"app.css": {Data: []byte(".second{}")}, "app.js": {Data: []byte("window.second=true")}}, Stylesheets: []string{"app.css"}, Scripts: []string{"app.js"}}
+	a, b := &testComponent{id: "first", resources: &first, register: func(r chi.Router) { r.Get("/", func(http.ResponseWriter, *http.Request) {}) }}, &testComponent{id: "second", resources: &second, register: func(r chi.Router) { r.Get("/", func(http.ResponseWriter, *http.Request) {}) }}
+	m, err := New(Config{CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{a, b}})); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*testComponent{a, b} {
+		w := httptest.NewRecorder()
+		if err := c.context.Render(w, httptest.NewRequest("GET", "/", nil), Page{Template: "page"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, asset := range []string{a.context.componentStyles[0], a.context.componentStyles[1], a.context.componentScripts[0], a.context.componentScripts[1]} {
+			if strings.Count(w.Body.String(), asset) != 1 {
+				t.Errorf("asset %s appears %d times", asset, strings.Count(w.Body.String(), asset))
+			}
+		}
+	}
+	if len(a.context.componentStyles) != 2 || len(a.context.componentScripts) != 2 || a.context.componentStyles[0] == a.context.componentStyles[1] {
+		t.Fatalf("component styles/scripts: %#v %#v", a.context.componentStyles, a.context.componentScripts)
+	}
+}
+
+func TestSetupRequiresRegisteredLandingRoute(t *testing.T) {
+	m, err := New(Config{DefaultLandingPage: "components/reports/missing", CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
+	defer cancel()
+	err = core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{&testComponent{id: "reports", register: func(r chi.Router) { r.Get("/ok", func(http.ResponseWriter, *http.Request) {}) }}}}))
+	if err == nil {
+		t.Fatal("unregistered landing route accepted")
 	}
 }

@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"html/template"
 	"reflect"
 	"regexp"
 	"sort"
@@ -19,6 +20,8 @@ type registeredComponent struct {
 	resources  Resources
 	widgets    []Widget
 	router     chi.Router
+	templates  *template.Template
+	context    *ComponentContext
 }
 
 var componentIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
@@ -32,6 +35,7 @@ func discoverComponents(manager *core.ModuleManager, config Config, adminProvide
 	sort.Strings(keys)
 	var result []registeredComponent
 	seen := map[string]string{"admins": "dashboard"}
+	seenWidgetIDs := map[string]string{}
 	for _, key := range keys {
 		provided := providers[key].GetDashboardComponents()
 		for _, component := range provided {
@@ -58,17 +62,21 @@ func discoverComponents(manager *core.ModuleManager, config Config, adminProvide
 			if provider, ok := component.(WidgetProvider); ok {
 				widgets = cloneWidgets(provider.DashboardWidgets())
 			}
-			widgetIDs := map[string]struct{}{}
+
 			for _, widget := range widgets {
 				if widget.ID == "" || strings.TrimSpace(widget.Label) == "" || widget.Load == nil {
 					return nil, fmt.Errorf("component provider %q component %q returned an invalid widget", key, id)
 				}
-				if _, ok := widgetIDs[widget.ID]; ok {
-					return nil, fmt.Errorf("component provider %q component %q returned duplicate widget ID %q", key, id, widget.ID)
+				if previous, ok := seenWidgetIDs[widget.ID]; ok {
+					return nil, fmt.Errorf("duplicate dashboard widget ID %q from components %q and %q", widget.ID, previous, id)
 				}
-				widgetIDs[widget.ID] = struct{}{}
+				seenWidgetIDs[widget.ID] = id
 			}
-			ctx := &ComponentContext{componentID: id, basePath: config.BasePath, admin: adminProvider, search: search, resources: resources}
+			templates, err := prepareResources(id, resources)
+			if err != nil {
+				return nil, fmt.Errorf("component provider %q component %q resources: %w", key, id, err)
+			}
+			ctx := &ComponentContext{componentID: id, basePath: config.BasePath, admin: adminProvider, search: search, resources: resources, templates: templates, applicationName: config.ApplicationName}
 			router := chi.NewRouter()
 			recorder := newRouteRecorder(router)
 			var registrationErr error
@@ -91,7 +99,7 @@ func discoverComponents(manager *core.ModuleManager, config Config, adminProvide
 					return nil, fmt.Errorf("component %q navigation entry %q does not match a registered GET route", id, entry.ID)
 				}
 			}
-			result = append(result, registeredComponent{provider: key, component: component, navigation: navigation, resources: resources, widgets: widgets, router: router})
+			result = append(result, registeredComponent{provider: key, component: component, navigation: navigation, resources: resources, widgets: widgets, router: router, templates: templates, context: ctx})
 		}
 	}
 	return result, nil

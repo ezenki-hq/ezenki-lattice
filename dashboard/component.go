@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"html/template"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
 	"github.com/go-chi/chi/v5"
@@ -45,11 +46,19 @@ type WidgetContent struct {
 // ComponentContext exposes dashboard operations to a component. Its service
 // fields remain private so components cannot replace shared middleware or auth.
 type ComponentContext struct {
-	componentID string
-	basePath    string
-	admin       admin.AdminProvider
-	search      admin.AdminSearchProvider
-	resources   Resources
+	componentID                       string
+	basePath                          string
+	admin                             admin.AdminProvider
+	search                            admin.AdminSearchProvider
+	resources                         Resources
+	templates                         *template.Template
+	applicationName                   string
+	administrator                     admin.Admin
+	navigation                        []NavigationItem
+	permissionCheck                   permissionCheck
+	componentStyles, componentScripts []string
+	csrfToken                         string
+	csrfField                         template.HTML
 }
 
 // ID returns this component's stable namespace identifier.
@@ -62,6 +71,9 @@ func (c *ComponentContext) BasePath() string { return c.basePath }
 func (c *ComponentContext) URL(relative string) (string, error) {
 	if relative == "" {
 		return c.basePath + "/components/" + c.componentID + "/", nil
+	}
+	if _, err := validateRelativeURL(relative); err != nil {
+		return "", err
 	}
 	return resolveURL(c.basePath, "components/"+c.componentID+"/"+relative)
 }

@@ -2,9 +2,9 @@ package dashboard
 
 import (
 	"fmt"
+	"html/template"
 	"io/fs"
 	"strings"
-	"text/template"
 )
 
 func prepareResources(componentID string, resources Resources) (*template.Template, error) {
@@ -23,6 +23,13 @@ func prepareResources(componentID string, resources Resources) (*template.Templa
 		}
 	}
 	root := template.New("component:" + componentID).Funcs(resources.Funcs)
+	helperFS, err := fs.Sub(embeddedFiles, "templates/helpers")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := root.ParseFS(helperFS, "*.gohtml"); err != nil {
+		return nil, fmt.Errorf("parse shared dashboard helpers: %w", err)
+	}
 	if resources.Templates == nil {
 		if len(resources.TemplatePatterns) > 0 {
 			return nil, fmt.Errorf("component %q declares templates without a template filesystem", componentID)
@@ -47,14 +54,18 @@ func prepareResources(componentID string, resources Resources) (*template.Templa
 			if strings.HasPrefix(name, ".") {
 				return nil, fmt.Errorf("dotfile templates are not allowed")
 			}
+			probe := template.New("component-probe").Funcs(resources.Funcs)
+			if _, err := probe.ParseFS(resources.Templates, name); err != nil {
+				return nil, fmt.Errorf("parse component template %q: %w", name, err)
+			}
+			for _, defined := range probe.Templates() {
+				if strings.HasPrefix(defined.Name(), "dashboard.") {
+					return nil, fmt.Errorf("template %q is reserved", defined.Name())
+				}
+			}
 			if _, err := root.ParseFS(resources.Templates, name); err != nil {
 				return nil, fmt.Errorf("parse component template %q: %w", name, err)
 			}
-		}
-	}
-	for _, tmpl := range root.Templates() {
-		if strings.HasPrefix(tmpl.Name(), "dashboard.") {
-			return nil, fmt.Errorf("template %q is reserved", tmpl.Name())
 		}
 	}
 	return root, nil

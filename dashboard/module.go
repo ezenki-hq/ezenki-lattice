@@ -1,9 +1,13 @@
 package dashboard
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"html/template"
+	"io/fs"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -28,6 +32,7 @@ type module struct {
 	admin      admin.AdminProvider
 	search     admin.AdminSearchProvider
 	components []registeredComponent
+	navigation []NavigationItem
 }
 
 // New validates and snapshots dashboard configuration.
@@ -70,14 +75,60 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 		return err
 	}
 	router := chi.NewRouter()
+	allNavigation, err := navigationItems(components, m.config.BasePath, nil)
+	if err != nil {
+		return err
+	}
+	homeURL, _ := resolveURL(m.config.BasePath, "overview")
+	allNavigation = append([]NavigationItem{{ComponentID: "", ProviderKey: "dashboard", NavigationEntry: NavigationEntry{ID: "overview", Label: "Overview", Icon: "home", Group: "Main", GroupOrder: 0}, URL: homeURL, IconGlyph: iconGlyph("home")}}, allNavigation...)
+	allStyles, allScripts := []string(nil), []string(nil)
+	for i := range components {
+		component := &components[i]
+		component.context.navigation = allNavigation
+		for _, name := range component.resources.Stylesheets {
+			allStyles = appendUnique(allStyles, assetURL(m.config.BasePath, component.component.ID(), name))
+		}
+		for _, name := range component.resources.Scripts {
+			allScripts = appendUnique(allScripts, assetURL(m.config.BasePath, component.component.ID(), name))
+		}
+		if err := validateAssetEntries(component.resources.Assets, append(append([]string{}, component.resources.Stylesheets...), component.resources.Scripts...)); err != nil {
+			return fmt.Errorf("component %q assets: %w", component.component.ID(), err)
+		}
+		assets, err := assetHandler(m.config.BasePath+"/assets/components/"+component.component.ID()+"/", component.resources.Assets, nil)
+		if err != nil {
+			return err
+		}
+		router.Mount("/assets/components/"+component.component.ID(), assets)
+	}
+	for i := range components {
+		components[i].context.componentStyles = append([]string(nil), allStyles...)
+		components[i].context.componentScripts = append([]string(nil), allScripts...)
+	}
+	dist, err := fs.Sub(embeddedFiles, "static/dist")
+	if err != nil {
+		return err
+	}
+	sharedAssets, err := assetHandler(m.config.BasePath+"/assets/dashboard/", dist, nil)
+	if err != nil {
+		return err
+	}
+	router.Mount("/assets/dashboard", sharedAssets)
+	router.Mount("/assets/branding", brandingHandler(m.config.BasePath+"/assets/branding/", m.config.Branding))
 	for _, component := range components {
-		prefix := "/components/" + component.component.ID()
-		router.Mount(prefix, component.router)
+		router.Mount("/components/"+component.component.ID(), component.router)
+	}
+	router.Get("/overview", m.handleOverview)
+	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, m.config.BasePath+"/"+m.config.DefaultLandingPage, http.StatusSeeOther)
+	})
+	if !routeMatches(router, "GET", "/"+m.config.DefaultLandingPage) {
+		return fmt.Errorf("default landing page %q does not match a registered GET route", m.config.DefaultLandingPage)
 	}
 	m.mu.Lock()
 	m.admin = selected
 	m.search = search
 	m.components = components
+	m.navigation = allNavigation
 	m.handler = router
 	m.ready = true
 	m.mu.Unlock()
@@ -105,3 +156,49 @@ func (m *module) RegisterRoutes(_ huma.API, router chi.Router) {
 }
 
 var _ Module = (*module)(nil)
+
+func assetURL(base, componentID, name string) string {
+	return base + "/assets/components/" + componentID + "/" + strings.TrimPrefix(name, "/")
+}
+
+func (m *module) handleOverview(w http.ResponseWriter, r *http.Request) {
+	m.mu.RLock()
+	components := append([]registeredComponent(nil), m.components...)
+	navigation := append([]NavigationItem(nil), m.navigation...)
+	m.mu.RUnlock()
+	widgets, err := overviewWidgets(r.Context(), components, nil)
+	if err != nil {
+		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+		return
+	}
+	view := PageView{ApplicationName: m.config.ApplicationName, Title: "Overview", BasePath: m.config.BasePath, Navigation: navigation, NavigationGroups: groupNavigation(navigation), ActiveNavigation: "overview"}
+	for i := range view.Navigation {
+		view.Navigation[i].Active = view.Navigation[i].ID == "overview"
+	}
+	fallback := []NavigationItem(nil)
+	if len(widgets) == 0 {
+		fallback, err = overviewFallback(components, m.config.BasePath, nil)
+		if err != nil {
+			http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+			return
+		}
+	}
+	var content bytes.Buffer
+	shell := shellView{PageView: view, Widgets: widgets, OverviewFallback: fallback}
+	if err := dashboardTemplate.ExecuteTemplate(&content, "dashboard.overview-content", shell); err != nil {
+		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+		return
+	}
+	if err := renderShell(w, r, view, template.HTML(content.String()), http.StatusOK, widgets, fallback); err != nil {
+		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+	}
+}
+
+func appendUnique(values []string, value string) []string {
+	for _, previous := range values {
+		if previous == value {
+			return values
+		}
+	}
+	return append(values, value)
+}
