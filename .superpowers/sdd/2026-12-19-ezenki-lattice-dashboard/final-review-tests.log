@@ -1,0 +1,75 @@
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard	18.405s
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/components	0.792s
+?   	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/server	[no test files]
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard	40.007s
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/components	2.375s
+?   	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/server	[no test files]
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/components	0.649s
+?   	github.com/ezenki-hq/ezenki-lattice/dashboard/examples/server	[no test files]
+
+added 42 packages, and audited 49 packages in 2s
+
+7 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm warn install-scripts 2 packages have install scripts not yet covered by allowScripts:
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+> build
+> tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs
+
+≈ tailwindcss v4.3.5
+
+Done in 65ms
+
+> build:example
+> node examples/components/frontend/build.mjs
+
+≈ tailwindcss v4.3.5
+
+Done in 62ms
+
+> build
+> tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs
+
+≈ tailwindcss v4.3.5
+
+Done in 65ms
+
+> build:example
+> node examples/components/frontend/build.mjs
+
+≈ tailwindcss v4.3.5
+
+Done in 71ms
+embedded dashboard and component resources available
+
+> test:browser
+> playwright test --config browser/playwright.config.mjs
+
+
+Running 4 tests using 1 worker
+
+(node:71592) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 browser/dashboard.spec.mjs:27:1 › direct links, HTMX history, search, account and role management, responsive UI (5.5s)
+  ✓  2 browser/dashboard.spec.mjs:167:1 › history cache misses reload and redirect expired administrators to login (684ms)
+  ✓  3 browser/dashboard.spec.mjs:178:1 › native login, navigation and search work with JavaScript disabled (688ms)
+  ✓  4 browser/dashboard.spec.mjs:193:1 › expired JWTs and deactivated accounts leave HTMX through a login transition (4.9s)
+
+  4 passed (15.5s)
+4e738dc505fcadb81b1b430ff01b5335640110884d8b9cd5005f7d80b6a79a75  browser/screenshots/desktop.png
+f46a275e4339138c8511902578a39a9fc029f28388c6b9248ad9b9c1eaf81d10  browser/screenshots/mobile.png
+browser/screenshots/desktop.png: PNG image data, 1440 x 1000, 8-bit/color RGB, non-interlaced
+browser/screenshots/mobile.png:  PNG image data, 390 x 844, 8-bit/color RGB, non-interlaced
+ok  	github.com/ezenki-hq/ezenki-lattice/admin	15.108s
+ok  	github.com/ezenki-hq/ezenki-lattice/admin	24.354s
+ok  	github.com/ezenki-hq/ezenki-lattice/core	0.005s
+ok  	github.com/ezenki-hq/ezenki-lattice/http	0.296s
+ok  	github.com/ezenki-hq/ezenki-lattice/http	1.404s
+ok  	github.com/ezenki-hq/ezenki-lattice/data	0.016s
+ok  	github.com/ezenki-hq/ezenki-lattice/event	0.006s

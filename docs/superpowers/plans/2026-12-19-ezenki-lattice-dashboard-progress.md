@@ -2,7 +2,7 @@
 
 ## State
 
-- Model phase: Luna implementation complete after plan approval.
+- Model phase: Luna implementation complete after plan approval and independent whole-branch review/fix pass.
 - Approved design: `docs/superpowers/specs/2026-12-19-ezenki-lattice-dashboard-design.md` (approved 2026-12-19).
 - Plan: `docs/superpowers/plans/2026-12-19-ezenki-lattice-dashboard.md`.
 - Execution: native via superpowers:executing-plans in Luna; Tasks 1–10 complete and verified.
@@ -49,9 +49,17 @@
 
 - Task 10: complete; product commit `4ad213f`. The two-key real HTTP integration covers `/ops/lattice`, default landing query preservation, configured name/branding, multiple example components, protected assets, direct routes, 404/405, redirects, and cancellation. The provider discovery hook remains at one call across both listeners. Setup validation now matches the landing URL path while preserving its query.
 - `npm ci`, `npm run build`, two `npm run build:example` builds, and hashes for all shared and example CSS/JS outputs passed with identical hashes. The Playwright browser command ran against a Go-built server: 3/3 passed for direct bookmarks/refresh, HTMX title/sidebar/history, search/pagination, account and role operations, validation, dialog/dropdown/sidebar keyboard and focus behavior, profile password, logout, short-lived JWT expiry, inactive-admin redirect, and JavaScript-disabled form/navigation/search. No external requests or uncaught page errors were reported.
-- Desktop and mobile screenshots were captured at 1440×1000 and 390×844, inspected against `docs/mockups/lattice-admin-dashboard.html`, and committed under `dashboard/browser/screenshots/`. Hashes: desktop `c80f447bbd988defe31309ffca36c7964eae1803263ba44a80f84e3dbaab6ec8`; mobile `f46a275e4339138c8511902578a39a9fc029f28388c6b9248ad9b9c1eaf81d10`.
+- Desktop and mobile screenshots were captured at 1440×1000 and 390×844, inspected against `docs/mockups/lattice-admin-dashboard.html`, and committed under `dashboard/browser/screenshots/`. Final hashes: desktop `4e738dc505fcadb81b1b430ff01b5335640110884d8b9cd5005f7d80b6a79a75`; mobile `f46a275e4339138c8511902578a39a9fc029f28388c6b9248ad9b9c1eaf81d10`.
 - `dashboard/scripts/verify-go-only.sh` built and ran a temporary external consumer with an allowlisted PATH containing Go/C tool symlinks and no Node/npm/npx. It successfully read embedded dashboard CSS and both components' CSS/JS. Sample Go build passed.
-- Fresh final gates all passed; full output is `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-10-tests.log`: Dashboard `go test -count=1 ./...`, race, vet; changed Admin tests, race, vet; Core/HTTP/Data/Event uncached tests; HTTP race; both modules' gofmt/tidy checks; `git diff --check`.
+- Fresh final gates after the independent review fix pass all passed; full output is `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/final-review-tests.log`: Dashboard `go test -count=1 ./...`, race, vet; examples tests/build; changed Admin tests, race, vet; Core/HTTP/Data/Event uncached tests; HTTP race; both modules' gofmt/tidy checks; deterministic shared/example frontend builds; Go-only consumer; 4/4 Playwright checks; and `git diff --check`.
+
+### Whole-branch review and fix pass
+
+- A fresh independent reviewer inspected `eaed633..ea92fe5` against the approved spec and five review focus areas. It reported no Critical findings, nine Important findings and two Minor findings; the exact report is retained at `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/final-review.md`.
+- Fixed all eleven findings: the overview now loads every component's declared resource entries; returned `Group`/`Route` routers remain wrapped and wildcard/mount conflicts are checked in either registration order; widget IDs are component-local; auth landing exclusions inspect the parsed path; and public `ComponentContext.AssetURL` validates and resolves component files. Error fragments preserve the workspace target, all built-in workspace forms use `outerHTML`, HTMX swaps 409 responses, and history cache misses perform a full browser load so auth redirects reach login. The sidebar navigation scrolls while account controls stay accessible, and breadcrumb content updates out of band.
+- Added focused tests for every issue, including same-path method separation, nested and root mounts, returned router wrappers, duplicate local widget IDs, asset filesystems, query-bearing landing targets, error fragment wrappers, HTMX form swap consistency, and the real external component AssetURL call. The new browser cases exercise login → overview → component dialog, 422 and protected-admin 409 responses with exactly one workspace, history after cookie loss, breadcrumb updates, and a real My profile click at 1280×720.
+- RED evidence: before their fixes, the new focused suite observed accepted `login?return=overview`, globally rejected same-named widgets, accepted returned-router and Handle/Get route collisions, missing overview CSS/JS, workspace-free error fragments, and a panic for an asset route without an FS. The public API test initially failed to compile because `AssetURL` was absent. After each fix the focused tests passed; the final full verification above passed.
+- Reviewer declined to judge JWT revocation after logout/password change and deliberate insecurity inside trusted Go component handlers. These are retained as explicit rulings in the SDD ledger and final handoff.
 
 ### Approved coverage table audit
 
@@ -72,4 +80,4 @@
 
 ## Final handoff
 
-Implementation is complete on branch `2026-12-19-ezenki-lattice-dashboard` in `/workspace`. No worktree was used, so nothing is pending merge. Only explicit dashboard/Admin/plan/evidence paths were staged; unrelated `codex-exec.sh` and `docs/mockups/` were preserved. Product commits: `e1167f7` for examples/docs and `4ad213f` for HTTP/browser/Go-only verification, alongside the earlier Task 1–8 commits. Evidence commits are listed in the SDD ledger.
+Implementation is complete on branch `2026-12-19-ezenki-lattice-dashboard` in `/workspace`. No worktree was used, so nothing is pending merge. Only explicit dashboard/Admin/plan/evidence paths were staged; unrelated `codex-exec.sh` and `docs/mockups/` were preserved. Product commits include `e1167f7` for examples/docs, `4ad213f` for HTTP/browser/Go-only verification, and `1276a28` for all independent review fixes, alongside the earlier Task 1–8 commits. Final review and fresh post-fix verification evidence are committed with this report.
