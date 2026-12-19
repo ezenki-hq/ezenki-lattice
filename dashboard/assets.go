@@ -82,3 +82,47 @@ func assetHandler(prefix string, files fs.FS, entries []string) (http.Handler, e
 		http.ServeContent(w, r, path.Base(name), modTime, bytes.NewReader(data))
 	}), nil
 }
+
+func brandingHandler(prefix string, branding Branding) http.Handler {
+	files := branding.FS
+	logo, favicon := branding.Logo, branding.Favicon
+	if files == nil {
+		files, _ = fs.Sub(embeddedFiles, "static/dist/brand")
+		logo, favicon = "logo.svg", "favicon.svg"
+	}
+	allowed := map[string]string{"logo.svg": logo, "favicon.svg": favicon}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		name := strings.TrimPrefix(r.URL.Path, prefix)
+		configured, ok := allowed[name]
+		if !ok || configured == "" || !fs.ValidPath(configured) {
+			http.NotFound(w, r)
+			return
+		}
+		file, err := files.Open(configured)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer file.Close()
+		info, err := fs.Stat(files, configured)
+		if err != nil || !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, "asset unavailable", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(data)
+		}
+	})
+}

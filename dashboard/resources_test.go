@@ -122,3 +122,19 @@ func TestEmbeddedResourcesComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBrandingServesOnlyConfiguredOverrides(t *testing.T) {
+	files := fstest.MapFS{"logo.svg": {Data: []byte("logo")}, "favicon.svg": {Data: []byte("icon")}, "secret.txt": {Data: []byte("secret")}}
+	h := brandingHandler("/admin/assets/branding/", Branding{FS: files, Logo: "logo.svg", Favicon: "favicon.svg"})
+	for _, name := range []string{"logo.svg", "favicon.svg"} {
+		body, code := requestBody(h, "/admin/assets/branding/"+name)
+		if code != 200 || body == "" {
+			t.Fatalf("branding %s: code=%d body=%q", name, code, body)
+		}
+	}
+	for _, name := range []string{"secret.txt", "../logo.svg", ".hidden"} {
+		if body, code := requestBody(h, "/admin/assets/branding/"+name); code == 200 || body == "secret" {
+			t.Errorf("served branding path %q", name)
+		}
+	}
+}
