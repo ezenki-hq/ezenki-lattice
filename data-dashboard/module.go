@@ -101,6 +101,12 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	if err != nil {
 		return fmt.Errorf("discover data dashboard field renderers: %w", err)
 	}
+	if err := installExplicitCreateCallback(selected.GetDB()); err != nil {
+		return fmt.Errorf("install explicit field create callback: %w", err)
+	}
+	if err := installExplicitUpdateCallback(selected.GetDB()); err != nil {
+		return fmt.Errorf("install explicit field update callback: %w", err)
+	}
 	m.mu.Lock()
 	m.store = selected
 	m.renderers = renderers

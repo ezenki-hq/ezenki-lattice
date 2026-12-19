@@ -2,6 +2,7 @@ package datadashboard
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"html/template"
 	"reflect"
@@ -70,6 +71,38 @@ func safeScalar(v reflect.Value) string {
 			return ""
 		}
 		return safeScalar(v.Elem())
+	}
+	switch v.Type() {
+	case reflect.TypeOf(sql.NullString{}):
+		x := v.Interface().(sql.NullString)
+		if x.Valid {
+			return x.String
+		}
+		return ""
+	case reflect.TypeOf(sql.NullInt64{}):
+		x := v.Interface().(sql.NullInt64)
+		if x.Valid {
+			return strconv.FormatInt(x.Int64, 10)
+		}
+		return ""
+	case reflect.TypeOf(sql.NullFloat64{}):
+		x := v.Interface().(sql.NullFloat64)
+		if x.Valid {
+			return strconv.FormatFloat(x.Float64, 'f', -1, 64)
+		}
+		return ""
+	case reflect.TypeOf(sql.NullBool{}):
+		x := v.Interface().(sql.NullBool)
+		if x.Valid {
+			return strconv.FormatBool(x.Bool)
+		}
+		return ""
+	case reflect.TypeOf(sql.NullTime{}):
+		x := v.Interface().(sql.NullTime)
+		if x.Valid {
+			return x.Time.Format(time.RFC3339)
+		}
+		return ""
 	}
 	if v.Type() == reflect.TypeOf(time.Time{}) {
 		return v.Interface().(time.Time).Format(time.RFC3339)

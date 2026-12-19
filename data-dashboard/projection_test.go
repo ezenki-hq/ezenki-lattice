@@ -17,7 +17,7 @@ type projectionRecord struct {
 
 func (projectionRecord) TableName() string { return "projection_records" }
 
-type recordingRenderer struct{ calls int }
+type recordingRenderer struct{ calls, parseCalls int }
 
 func (r *recordingRenderer) Render(_ context.Context, v FieldView) (template.HTML, error) {
 	r.calls++
@@ -26,7 +26,10 @@ func (r *recordingRenderer) Render(_ context.Context, v FieldView) (template.HTM
 	}
 	return template.HTML(v.Value), nil
 }
-func (r *recordingRenderer) Parse(_ context.Context, v FieldInput) (any, error) { return v.Raw, nil }
+func (r *recordingRenderer) Parse(_ context.Context, v FieldInput) (any, error) {
+	r.parseCalls++
+	return v.Raw, nil
+}
 func TestSensitiveProjection(t *testing.T) {
 	db, e := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if e != nil {

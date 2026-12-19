@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ezenki-hq/ezenki-lattice/data"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/logger"
 	"gorm.io/gorm/schema"
 )
 
@@ -117,7 +117,7 @@ func queryRecords(ctx context.Context, db *gorm.DB, p *modelPolicy, spec querySp
 	if err := validateQuerySpec(p, spec); err != nil {
 		return queryResult{}, err
 	}
-	base := db.WithContext(ctx).Model(p.Definition.New())
+	base := db.Session(&gorm.Session{Logger: logger.Discard}).WithContext(ctx).Model(p.Definition.New())
 	filtered := applyQuery(base, p, spec)
 	var total int64
 	if err := filtered.Count(&total).Error; err != nil {
@@ -253,6 +253,23 @@ func queryColumns(p *modelPolicy) []string {
 	}
 	return columns
 }
+func internalRecordColumns(p *modelPolicy) []string {
+	seen := map[string]bool{}
+	columns := []string{}
+	add := func(f *schema.Field) {
+		if f != nil && !seen[f.DBName] {
+			seen[f.DBName] = true
+			columns = append(columns, f.DBName)
+		}
+	}
+	for _, f := range p.Fields {
+		add(f.SchemaField)
+	}
+	for _, f := range p.Definition.Schema().PrimaryFields {
+		add(f)
+	}
+	return columns
+}
 func findRecord(ctx context.Context, db *gorm.DB, p *modelPolicy, key map[string]any) (any, error) {
 	fields := p.Definition.Schema().PrimaryFields
 	if len(fields) == 0 {
@@ -262,7 +279,7 @@ func findRecord(ctx context.Context, db *gorm.DB, p *modelPolicy, key map[string
 		return nil, fmt.Errorf("invalid record identity")
 	}
 	record := p.Definition.New()
-	q := db.WithContext(ctx).Model(record)
+	q := db.Session(&gorm.Session{Logger: logger.Discard}).WithContext(ctx).Model(record)
 	for _, f := range fields {
 		v, ok := key[f.Name]
 		if !ok {
@@ -270,10 +287,8 @@ func findRecord(ctx context.Context, db *gorm.DB, p *modelPolicy, key map[string
 		}
 		q = q.Where(clause.Eq{Column: clause.Column{Table: clause.CurrentTable, Name: f.DBName}, Value: v})
 	}
-	if err := q.Select(queryColumns(p)).Take(record).Error; err != nil {
+	if err := q.Select(internalRecordColumns(p)).Take(record).Error; err != nil {
 		return nil, err
 	}
 	return record, nil
 }
-
-var _ *data.ModelDefinition

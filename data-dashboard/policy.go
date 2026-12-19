@@ -1,6 +1,7 @@
 package datadashboard
 
 import (
+	"database/sql"
 	"fmt"
 	"reflect"
 	"sort"
@@ -25,9 +26,10 @@ type modelPolicy struct {
 	ConfigError      error
 }
 type fieldPolicy struct {
-	Info        FieldInfo
-	SchemaField *schema.Field
-	renderer    string
+	Info         FieldInfo
+	SchemaField  *schema.Field
+	renderer     string
+	metaReadOnly bool
 }
 
 func buildPolicies(definitions map[string]*data.ModelDefinition, renderers map[string]FieldRenderer) map[string]*modelPolicy {
@@ -193,8 +195,8 @@ func compilePolicy(def *data.ModelDefinition, renderers map[string]FieldRenderer
 		if !validInput(meta.Input) {
 			p.ConfigError = fmt.Errorf("field %q has unsupported input type", name)
 		}
-		info := FieldInfo{Name: name, Label: fieldLabel(f, meta.Label), Kind: fieldKind(f), Input: meta.Input, GoType: f.FieldType, Nullable: !f.NotNull, Required: f.NotNull && !f.HasDefaultValue && !f.PrimaryKey && !generatedField(f), ReadOnly: meta.ReadOnly || !f.Updatable || !f.Creatable, Sensitive: meta.Sensitive, Generated: generatedField(f), Options: meta.Options}
-		p.Fields = append(p.Fields, &fieldPolicy{Info: info, SchemaField: f, renderer: meta.Renderer})
+		info := FieldInfo{Name: name, Label: fieldLabel(f, meta.Label), Kind: fieldKind(f), Input: meta.Input, GoType: f.FieldType, Nullable: !f.NotNull && nullableGoType(f.FieldType), Required: f.NotNull && !f.HasDefaultValue && !f.PrimaryKey && !generatedField(f), ReadOnly: meta.ReadOnly || !f.Updatable || !f.Creatable, Sensitive: meta.Sensitive, Generated: generatedField(f), Options: meta.Options}
+		p.Fields = append(p.Fields, &fieldPolicy{Info: info, SchemaField: f, renderer: meta.Renderer, metaReadOnly: meta.ReadOnly})
 		p.ByName[name] = p.Fields[len(p.Fields)-1]
 	}
 	for name := range p.Meta.Fields {
@@ -285,6 +287,21 @@ func generatedField(f *schema.Field) bool {
 }
 func fieldKind(f *schema.Field) string {
 	t := indirect(f.FieldType)
+	switch t {
+	case reflect.TypeOf(sql.NullString{}):
+		return "string"
+	case reflect.TypeOf(sql.NullInt64{}):
+		return "integer"
+	case reflect.TypeOf(sql.NullFloat64{}):
+		return "number"
+	case reflect.TypeOf(sql.NullBool{}):
+		return "boolean"
+	case reflect.TypeOf(sql.NullTime{}):
+		return "datetime"
+	}
+	if f.Serializer != nil {
+		return "json"
+	}
 	if t == reflect.TypeOf(time.Time{}) {
 		return "datetime"
 	}
@@ -370,4 +387,14 @@ func cloneStrings(in []string) []string {
 		return nil
 	}
 	return append([]string{}, in...)
+}
+
+func nullableGoType(t reflect.Type) bool {
+	if t == nil {
+		return false
+	}
+	if t.Kind() == reflect.Pointer || t.Kind() == reflect.Map || t.Kind() == reflect.Slice || t.Kind() == reflect.Interface {
+		return true
+	}
+	return t == reflect.TypeOf(sql.NullString{}) || t == reflect.TypeOf(sql.NullInt64{}) || t == reflect.TypeOf(sql.NullFloat64{}) || t == reflect.TypeOf(sql.NullBool{}) || t == reflect.TypeOf(sql.NullTime{})
 }
