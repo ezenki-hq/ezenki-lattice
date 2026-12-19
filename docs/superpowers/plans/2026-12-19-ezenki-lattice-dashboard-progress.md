@@ -2,10 +2,10 @@
 
 ## State
 
-- Model phase: Sol planning; waiting for plan review and the user's switch to Luna.
+- Model phase: Luna implementation complete after plan approval.
 - Approved design: `docs/superpowers/specs/2026-12-19-ezenki-lattice-dashboard-design.md` (approved 2026-12-19).
 - Plan: `docs/superpowers/plans/2026-12-19-ezenki-lattice-dashboard.md`.
-- Execution: native via superpowers:executing-plans in Luna; Tasks 1–9 complete, Task 10 active.
+- Execution: native via superpowers:executing-plans in Luna; Tasks 1–10 complete and verified.
 - Checkout: `/workspace`, branch `2026-12-19-ezenki-lattice-dashboard`. No linked worktree was created; no merge is pending.
 - Preserve modified `codex-exec.sh` and untracked `docs/mockups/`.
 
@@ -43,13 +43,33 @@
 - Task 6: complete; Admin JWT login/logout, current-admin/claims context, dynamic Admin permissions, return-path validation, HTTP and HTMX auth expiry behavior, CSRF protection, challenge-action rendering, and bounded request bodies are implemented. The real SQLite fixture covers account deactivation, permission updates, Admin outage, cross-origin and cookie-mismatched CSRF, unsafe HTMX expiry, single-use challenge continuation, and logout/login CSRF rotation. `/usr/local/go/bin/go test -run 'Test(Login|Authentication|HTMXAuthentication|CSRF)' -count=1 ./...`, `/usr/local/go/bin/go test -count=1 ./...`, `/usr/local/go/bin/go test -race -count=1 ./...`, `go vet ./...`, and `git diff --check` pass. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-6-tests.log`.
 - Task 7: complete; added the built-in `admins` component through the same namespace and rendering pipeline as extensions. It supports search/paginated account listing, create/read/edit/deactivate/reactivate/delete, administrator password reset, and current-user profile/password change. Existing Admin error contracts, fields, and role storage are reused. Authenticated account permissions are enforced per route and read/write UI controls; profile operations use the current identity only. `/usr/local/go/bin/go test -run 'Test(Administrator|AccountEndpoint|Profile|Pagination)' -count=1 ./...`, the complete dashboard suite, `go test -race -count=1 ./...`, `go vet ./...`, `git diff --check`, and `npm run build` pass. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-7-tests.log`.
 - Task 8: complete; added role lifecycle/detail pages, account role assignment/removal, permission definition and assignment pages, and effective permission inspection through existing Admin methods. All collections and assignment choices use lookahead pagination. Route guards apply all-of permissions, role read alone does not expose permission definitions, and protected Super Admin errors remain Admin-owned. Tests cover role lifecycle, multiple role union, inactive identities, every route across grant combinations, protected-operation state, and 55 roles/definitions with later-page assignment. `/usr/local/go/bin/go test -run 'Test(Role|ProtectedAdministration|LargeRole)' -count=1 ./...`, full Dashboard tests, race tests, `go vet ./...`, Admin tests, `git diff --check`, and `npm run build` pass. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-8-tests.log`.
-- - Task 9: complete (implementation staged for commit). Added two independently namespaced example components with same-basename templates/assets, protected nested routes, permission-aware navigation/widgets, an external-package SQLite integration test, prefixed/no-preflight Tailwind output, a loopback-first Go sample server, and configuration/component/build/auth documentation. `npm run build:example` twice produced identical CSS SHA-256; `/usr/local/go/bin/go test -count=1 ./examples/...` passed; `/usr/local/go/bin/go build -o /tmp/lattice-dashboard-example ./examples/server` passed. Root README and upstream third-party references updated. Evidence: task-9-tests.log.
+- Task 9: complete; committed as `e1167f7` with evidence commit `fd0d4e5`. Added two independently namespaced example components with same-basename templates/assets, protected nested routes, permission-aware navigation/widgets, an external-package SQLite integration test, prefixed/no-preflight Tailwind output, a loopback-first Go sample server, and configuration/component/build/auth documentation. `npm run build:example` twice produced identical CSS SHA-256; `/usr/local/go/bin/go test -count=1 ./examples/...` passed; `/usr/local/go/bin/go build -o /tmp/lattice-dashboard-example ./examples/server` passed. Root README and upstream third-party references updated. Evidence: task-9-tests.log.
 
-## Current implementation handoff
+## Task 10 verification and coverage audit
 
-The active Luna executor is on branch `2026-12-19-ezenki-lattice-dashboard`
-in `/workspace`. It is not a separate worktree and has not been merged. Tasks
-1–8 are complete. Continue with public-API examples and full configuration,
-security, extension, and build documentation in Task 9, then browser/HTTP
-verification, the Go-only consumer build, and the whole-plan audit in Task 10.
-Preserve `codex-exec.sh` and `docs/mockups/`.
+- Task 10: complete; product commit `4ad213f`. The two-key real HTTP integration covers `/ops/lattice`, default landing query preservation, configured name/branding, multiple example components, protected assets, direct routes, 404/405, redirects, and cancellation. The provider discovery hook remains at one call across both listeners. Setup validation now matches the landing URL path while preserving its query.
+- `npm ci`, `npm run build`, two `npm run build:example` builds, and hashes for all shared and example CSS/JS outputs passed with identical hashes. The Playwright browser command ran against a Go-built server: 3/3 passed for direct bookmarks/refresh, HTMX title/sidebar/history, search/pagination, account and role operations, validation, dialog/dropdown/sidebar keyboard and focus behavior, profile password, logout, short-lived JWT expiry, inactive-admin redirect, and JavaScript-disabled form/navigation/search. No external requests or uncaught page errors were reported.
+- Desktop and mobile screenshots were captured at 1440×1000 and 390×844, inspected against `docs/mockups/lattice-admin-dashboard.html`, and committed under `dashboard/browser/screenshots/`. Hashes: desktop `c80f447bbd988defe31309ffca36c7964eae1803263ba44a80f84e3dbaab6ec8`; mobile `f46a275e4339138c8511902578a39a9fc029f28388c6b9248ad9b9c1eaf81d10`.
+- `dashboard/scripts/verify-go-only.sh` built and ran a temporary external consumer with an allowlisted PATH containing Go/C tool symlinks and no Node/npm/npx. It successfully read embedded dashboard CSS and both components' CSS/JS. Sample Go build passed.
+- Fresh final gates all passed; full output is `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-10-tests.log`: Dashboard `go test -count=1 ./...`, race, vet; changed Admin tests, race, vet; Core/HTTP/Data/Event uncached tests; HTTP race; both modules' gofmt/tidy checks; `git diff --check`.
+
+### Approved coverage table audit
+
+| Approved requirement | Implementation and evidence |
+| --- | --- |
+| Review/reuse Core, HTTP and Admin; separate Go project | Separate `dashboard/go.mod`; Core Setup/ModuleManager discovery and HTTP listener provider; existing Admin JWT/account/role/permission APIs and additive `AdminSearchProvider`; module integration README and sample. |
+| Mockup layout and SSR/local frontend stack | Shared `html/template` shell and compiled Tailwind; local HTMX/Alpine bundles; desktop/mobile screenshots and browser assertions. |
+| Multiple component providers and isolated routes/templates/assets | `ComponentProvider`, scoped Chi routers, per-component resource/template sets, embedded files; external package test checks same basename isolation, nested routes, and protected assets. |
+| External Tailwind discovery and compilation | Example's explicit `@source`, `ex:` utility prefix, no preflight imports, scoped root selector and committed CSS; repeat-build hashes. |
+| Full pages/fragments/history and navigation | Shared renderer and HX history behavior; Playwright direct route, refresh, HTMX title/sidebar, back/forward and repeated component swaps. |
+| Optional shared UI helpers and component freedom | `dashboard.*` header/table/pagination/form/field/button/dialog/dropdown/notification/status/error templates and typed view data; example renders owner templates and a shared dropdown. |
+| Authentication, current identity, cookies, CSRF and expiry | Existing Admin JWT methods, request context helpers, protected routes/assets, CSRF middleware and browser expiry/deactivation/logout flows; auth/CSRF integration tests. |
+| Built-in administrator management | `admins` component supports search, account CRUD/active state/password/profile, role lifecycle/assignment, existing permission definitions/assignments/effective permissions; Admin SQLite tests including pagination and protected-role constraints. |
+| Dashboard overview widgets and fallback | Registered example widget, all-of permission filtering, visible component fallback and empty state; overview/widget tests and restricted-account external component test. |
+| Config and HTTP listener integration | Config defaults/snapshots, URL boundaries, branding, listener-key mapping and query-preserving landing validation; real two-listener integration test. |
+| Documentation, example and verification | Dashboard/root READMEs cover config, lifecycle, components, routes, resources, widgets, Tailwind, auth actions, CSRF, cookies/proxy, JWT revocation and build modes; external compile test, sample server, browser suite and Go-only consumer. |
+| Tests and whole-plan completion | Tasks 1–10 are checked in the plan; tests cover Admin search, setup/discovery/routing, render/auth/CSRF, accounts/roles/permissions, config and HTTP/browser integration. No production Content/Settings features or placeholders remain. |
+
+## Final handoff
+
+Implementation is complete on branch `2026-12-19-ezenki-lattice-dashboard` in `/workspace`. No worktree was used, so nothing is pending merge. Only explicit dashboard/Admin/plan/evidence paths were staged; unrelated `codex-exec.sh` and `docs/mockups/` were preserved. Product commits: `e1167f7` for examples/docs and `4ad213f` for HTTP/browser/Go-only verification, alongside the earlier Task 1–8 commits. Evidence commits are listed in the SDD ledger.
