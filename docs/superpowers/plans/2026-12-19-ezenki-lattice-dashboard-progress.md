@@ -35,10 +35,17 @@ compaction; this planning handoff is not implementation completion.
   `admin/`. `gofmt -l` and `git diff --check` were clean. Literal SQL LIKE
   metacharacters and SQL-looking input are tested. Files: admin/search.go,
   search_test.go, provider.go, module.go, README.md, and plan checkbox.
-- Tasks 2–10: pending.
+- Task 2: implementation and focused tests pass, commit pending. Config/URL tests
+  observed missing-API failures and an encoded-path assertion failure before
+  fixes. `/usr/local/go/bin/go test ./...`, `go mod tidy`, and `go vet ./...`
+  passed in dashboard. BasePath/defaults/CSRF key/listener snapshot and safe
+  relative URL checks are implemented. Registered-route landing validation moves
+  to Task 5 because routes are not assembled yet.
+- Tasks 3–10: pending.
 
 ## Current implementation handoff
 
 The active Luna executor is on branch `2026-12-19-ezenki-lattice-dashboard`
-in `/workspace`. It is not a separate worktree and has not been merged. Continue
-Task 1 commit/task-done, then begin Task 2. Do not redo the completed search tests.
+in `/workspace`. It is not a separate worktree and has not been merged. Task 1
+is complete; Task 2 is ready to commit. Continue with Task 3 and do not redo the
+completed search or configuration work.

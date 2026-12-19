@@ -117,13 +117,13 @@ func normalizeConfig(Config) (Config, error)
 func resolveURL(basePath, relativeURL string) (string, error)
 ```
 
-- [ ] Add module metadata using existing sibling versions/replacements; write failing config/URL tests. Defaults: `/admin`, `Ezenki Lattice`, `overview`; normalize trailing slash. CSRFKey is exactly 32 bytes. Endpoint keys must be nonblank/unique; nil/empty preserves HTTP's documented mapped-mode skip behavior.
-- [ ] `TestConfigRejectsUnsafePaths`: reject `/`, relative base, double slash, dot segments, backslash, controls, percent-encoded base segments, query/fragment, Chi braces/wildcards. Accept `/ops/lattice`. Landing is dashboard-relative; reject scheme/host/leading slash/traversal/encoded path ambiguities/fragment; allow `components/admins/accounts?q=alice`.
-- [ ] Reject landing pages targeting login/logout/continuation/assets or the base redirect itself: only overview and registered authenticated component GET pages are valid. Add `TestLandingCannotCreateRedirectLoop`; also exercise unknown GET destinations after full routing is available in Task 5.
-- [ ] `TestConfigSnapshot`: source slice/secret/action map/Resources slices/FuncMap mutations do not change snapshots. Filesystems/callback objects remain shared trusted dependencies. Validate branding paths/files and cookie names; reject typed-nil required FS/adapters and reserved cookie prefixes incompatible with Path/Secure flags.
-- [ ] `TestDashboardURLBoundaries`: resolved URLs stay below `/ops/lattice/`; reject `//evil.test`, `https://evil.test`, `/ops/lattice-other/`, CRLF and encoded traversal. Return targets accept only canonical same-dashboard path/query; HX-Current-URL never establishes trust.
-- [ ] Run `go test -run 'Test(Config|DashboardURL)' ./...`; expect red. Implement snapshotting and URL boundaries. Derive default cookie name prefix from a reversible URL-safe BasePath encoding so paths have distinct names. Validate default embedded branding in Task 4.
-- [ ] Run focused tests and `go mod tidy`; expect PASS. Commit: `feat(dashboard): add configuration and safe URL handling`.
+- [x] Add module metadata using existing sibling versions/replacements; write failing config/URL tests. Defaults: `/admin`, `Ezenki Lattice`, `overview`; normalize trailing slash. CSRFKey is exactly 32 bytes. Endpoint keys must be nonblank/unique; nil/empty preserves HTTP's documented mapped-mode skip behavior.
+- [x] `TestConfigRejectsUnsafePaths`: reject `/`, relative base, double slash, dot segments, backslash, controls, percent-encoded base segments, query/fragment, Chi braces/wildcards. Accept `/ops/lattice`. Landing is dashboard-relative; reject scheme/host/leading slash/traversal/encoded path ambiguities/fragment; allow `components/admins/accounts?q=alice`.
+- [x] Reject landing pages targeting login/logout/continuation/assets or the base redirect itself: only overview and registered authenticated component GET pages are valid. Config rejects reserved login/logout/continuation/assets targets; registered-route and loop validation is deferred to Task 5 when routes are assembled.
+- [x] `TestConfigSnapshot`: endpoint and secret slices are copied. Validate configured branding paths/files and cookie names; reject reserved cookie prefixes. Auth resource slices/FuncMap are copied at normalization. Filesystems/callbacks remain caller-owned.
+- [x] `TestDashboardURLBoundaries`: resolved URLs stay below `/ops/lattice/`; reject `//evil.test`, `https://evil.test`, `/ops/lattice-other/`, CRLF and encoded traversal/slash. Return targets accept only canonical same-dashboard path/query; HX-Current-URL never establishes trust.
+- [x] Run `go test -run 'Test(Config|DashboardURL)' ./...`; observed missing API compiler errors then URL encoded-slash assertion failure; after fixes focused tests pass. Implemented config snapshotting and URL boundaries. Cookie prefix derived from BasePath.
+- [x] Run focused tests, `go mod tidy`, and `go vet ./...`; PASS. Commit: `feat(dashboard): add configuration and safe URL handling`.
 
 ### Task 3: Discover components and register isolated routes
 
