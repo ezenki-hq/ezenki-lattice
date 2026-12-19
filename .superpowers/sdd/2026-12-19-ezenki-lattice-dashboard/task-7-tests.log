@@ -1,0 +1,16 @@
+$ npm run build
+
+> build
+> tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs
+
+≈ tailwindcss v4.3.5
+
+Done in 66ms
+$ go test -run Test(Administrator|AccountEndpoint|Profile|Pagination) ./...
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard	4.116s
+$ go test -count=1 ./...
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard	9.566s
+$ go test -race -count=1 ./...
+ok  	github.com/ezenki-hq/ezenki-lattice/dashboard	19.921s
+$ go vet ./...
+$ git diff --check
