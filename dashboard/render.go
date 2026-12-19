@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/gorilla/csrf"
 	"html/template"
 	"net/http"
 	"strings"
@@ -21,6 +22,8 @@ type Page struct {
 type PageView struct {
 	ApplicationName, Title, BasePath, ComponentID, ComponentPath, AssetPath string
 	ComponentStyles, ComponentScripts                                       []string
+	ReturnPath, ContinuationToken, ActionKey                                string
+	ActionData                                                              any
 	Error                                                                   string
 	ActiveNavigation, CSRFToken                                             string
 	Administrator                                                           admin.Admin
@@ -44,7 +47,11 @@ func (c *ComponentContext) Render(w http.ResponseWriter, r *http.Request, page P
 	if c.templates == nil {
 		return fmt.Errorf("component %q has no templates", c.componentID)
 	}
-	view := PageView{ApplicationName: c.applicationName, Title: page.Title, BasePath: c.basePath, ComponentID: c.componentID, ComponentPath: "/components/" + c.componentID, AssetPath: "/assets/components/" + c.componentID, Administrator: c.administrator, ActiveNavigation: page.NavigationID, Data: page.Data, ComponentStyles: c.componentStyles, ComponentScripts: c.componentScripts, CSRFToken: c.csrfToken, CSRFField: c.csrfField}
+	identity, ok := Administrator(r.Context())
+	if !ok {
+		identity = c.administrator
+	}
+	view := PageView{ApplicationName: c.applicationName, Title: page.Title, BasePath: c.basePath, ComponentID: c.componentID, ComponentPath: "/components/" + c.componentID, AssetPath: "/assets/components/" + c.componentID, Administrator: identity, ActiveNavigation: page.NavigationID, Data: page.Data, ComponentStyles: c.componentStyles, ComponentScripts: c.componentScripts, CSRFToken: csrf.Token(r), CSRFField: csrf.TemplateField(r)}
 	for _, crumb := range page.Breadcrumbs {
 		if crumb.URL != "" {
 			if resolved, err := c.URL(strings.TrimPrefix(crumb.URL, "/")); err == nil {
@@ -56,6 +63,15 @@ func (c *ComponentContext) Render(w http.ResponseWriter, r *http.Request, page P
 		view.Breadcrumbs = append(view.Breadcrumbs, crumb)
 	}
 	for _, item := range c.navigation {
+		if len(item.RequiredPermissions) > 0 {
+			ok, err := c.HasPermissions(r, item.RequiredPermissions...)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+		}
 		item.Active = item.ComponentID == c.componentID && item.ID == page.NavigationID
 		view.Navigation = append(view.Navigation, item)
 	}

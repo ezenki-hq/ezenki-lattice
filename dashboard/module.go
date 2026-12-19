@@ -15,6 +15,7 @@ import (
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	latticehttp "github.com/ezenki-hq/ezenki-lattice/http"
 	"github.com/go-chi/chi/v5"
+	"github.com/gorilla/csrf"
 )
 
 // Module is a Core module that registers the dashboard on Lattice HTTP.
@@ -25,14 +26,16 @@ type Module interface {
 }
 
 type module struct {
-	config     Config
-	mu         sync.RWMutex
-	ready      bool
-	handler    http.Handler
-	admin      admin.AdminProvider
-	search     admin.AdminSearchProvider
-	components []registeredComponent
-	navigation []NavigationItem
+	config          Config
+	mu              sync.RWMutex
+	ready           bool
+	handler         http.Handler
+	admin           admin.AdminProvider
+	search          admin.AdminSearchProvider
+	components      []registeredComponent
+	navigation      []NavigationItem
+	protectedRoutes chi.Router
+	actions         map[string]preparedAction
 }
 
 // New validates and snapshots dashboard configuration.
@@ -118,6 +121,14 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 		router.Mount("/components/"+component.component.ID(), component.router)
 	}
 	router.Get("/overview", m.handleOverview)
+	router.Get("/login", m.loginGet)
+	router.Post("/login", m.loginPost)
+	router.Post("/login/continue", m.continueLogin)
+	router.Post("/logout", m.logout)
+	actions, err := m.prepareActions(router)
+	if err != nil {
+		return err
+	}
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, m.config.BasePath+"/"+m.config.DefaultLandingPage, http.StatusSeeOther)
 	})
@@ -126,10 +137,12 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	}
 	m.mu.Lock()
 	m.admin = selected
+	m.actions = actions
+	m.protectedRoutes = router
 	m.search = search
 	m.components = components
 	m.navigation = allNavigation
-	m.handler = router
+	m.handler = m.requestHandler(router)
 	m.ready = true
 	m.mu.Unlock()
 	return nil
@@ -164,33 +177,56 @@ func assetURL(base, componentID, name string) string {
 func (m *module) handleOverview(w http.ResponseWriter, r *http.Request) {
 	m.mu.RLock()
 	components := append([]registeredComponent(nil), m.components...)
-	navigation := append([]NavigationItem(nil), m.navigation...)
 	m.mu.RUnlock()
-	widgets, err := overviewWidgets(r.Context(), components, nil)
+	allowed := m.permissionChecker(r)
+	navigation, err := navigationItems(components, m.config.BasePath, allowed)
 	if err != nil {
-		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+		writeDashboardError(w, r, m.config.BasePath, http.StatusServiceUnavailable)
 		return
 	}
-	view := PageView{ApplicationName: m.config.ApplicationName, Title: "Overview", BasePath: m.config.BasePath, Navigation: navigation, NavigationGroups: groupNavigation(navigation), ActiveNavigation: "overview"}
-	for i := range view.Navigation {
-		view.Navigation[i].Active = view.Navigation[i].ID == "overview"
+	homeURL, _ := resolveURL(m.config.BasePath, "overview")
+	navigation = append([]NavigationItem{{ComponentID: "", ProviderKey: "dashboard", NavigationEntry: NavigationEntry{ID: "overview", Label: "Overview", Icon: "home", Group: "Main", GroupOrder: 0}, URL: homeURL, IconGlyph: iconGlyph("home"), Active: true}}, navigation...)
+	widgets, err := overviewWidgets(r.Context(), components, allowed)
+	if err != nil {
+		writeDashboardError(w, r, m.config.BasePath, http.StatusServiceUnavailable)
+		return
 	}
+	identity, _ := Administrator(r.Context())
+	view := PageView{ApplicationName: m.config.ApplicationName, Title: "Overview", BasePath: m.config.BasePath, Administrator: identity, Navigation: navigation, NavigationGroups: groupNavigation(navigation), ActiveNavigation: "overview", CSRFToken: csrf.Token(r), CSRFField: csrf.TemplateField(r)}
 	fallback := []NavigationItem(nil)
 	if len(widgets) == 0 {
-		fallback, err = overviewFallback(components, m.config.BasePath, nil)
+		fallback, err = overviewFallback(components, m.config.BasePath, allowed)
 		if err != nil {
-			http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+			writeDashboardError(w, r, m.config.BasePath, http.StatusServiceUnavailable)
 			return
 		}
 	}
 	var content bytes.Buffer
 	shell := shellView{PageView: view, Widgets: widgets, OverviewFallback: fallback}
 	if err := dashboardTemplate.ExecuteTemplate(&content, "dashboard.overview-content", shell); err != nil {
-		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+		writeDashboardError(w, r, m.config.BasePath, http.StatusInternalServerError)
 		return
 	}
 	if err := renderShell(w, r, view, template.HTML(content.String()), http.StatusOK, widgets, fallback); err != nil {
-		http.Error(w, "dashboard unavailable", http.StatusInternalServerError)
+		writeDashboardError(w, r, m.config.BasePath, http.StatusInternalServerError)
+	}
+}
+func (m *module) permissionChecker(r *http.Request) permissionCheck {
+	return func(_ string, required []string) (bool, error) {
+		identity, ok := Administrator(r.Context())
+		if !ok {
+			return false, ErrUnauthenticated
+		}
+		for _, key := range required {
+			allowed, err := m.admin.HasPermission(r.Context(), identity.ID, key)
+			if err != nil {
+				return false, err
+			}
+			if !allowed {
+				return false, nil
+			}
+		}
+		return true, nil
 	}
 }
 

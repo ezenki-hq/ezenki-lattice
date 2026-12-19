@@ -1,10 +1,13 @@
 package dashboard
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"path"
 	"strings"
@@ -33,6 +36,8 @@ type Branding struct {
 type AuthenticationActionUI struct {
 	Resources Resources
 	Template  string
+	Data      func(context.Context, json.RawMessage) (any, error)
+	Parse     func(*http.Request) (any, error)
 }
 
 // Config configures the dashboard without environment-variable or file parsing.

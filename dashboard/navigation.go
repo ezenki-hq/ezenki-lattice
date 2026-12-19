@@ -20,10 +20,7 @@ func navigationItems(components []registeredComponent, basePath string, allowed 
 	for _, component := range components {
 		id := component.component.ID()
 		for _, entry := range component.navigation {
-			if len(entry.RequiredPermissions) > 0 {
-				if allowed == nil {
-					continue
-				}
+			if len(entry.RequiredPermissions) > 0 && allowed != nil {
 				ok, err := allowed(id, entry.RequiredPermissions)
 				if err != nil {
 					return nil, fmt.Errorf("check navigation permission for %s/%s: %w", id, entry.ID, err)

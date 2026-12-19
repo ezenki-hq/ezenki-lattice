@@ -1,5 +1,7 @@
 package dashboard
 
+import "html/template"
+
 // The helper view types intentionally contain data rather than trusted HTML.
 // Applications may define their own templates and views beside these helpers.
 type HeaderView struct {
@@ -24,6 +26,7 @@ type PaginationView struct {
 type FormView struct {
 	Action, Method, SubmitLabel string
 	Fields                      []FieldView
+	CSRFField                   template.HTML
 }
 type FieldView struct {
 	Name, Label, Type, Value, Placeholder, Error string

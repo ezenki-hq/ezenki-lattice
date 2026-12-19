@@ -5,7 +5,7 @@
 - Model phase: Sol planning; waiting for plan review and the user's switch to Luna.
 - Approved design: `docs/superpowers/specs/2026-12-19-ezenki-lattice-dashboard-design.md` (approved 2026-12-19).
 - Plan: `docs/superpowers/plans/2026-12-19-ezenki-lattice-dashboard.md`.
-- Execution: native via superpowers:executing-plans in Luna; Tasks 1–5 complete, Task 6 next.
+- Execution: native via superpowers:executing-plans in Luna; Tasks 1–6 complete, Task 7 next.
 - Checkout: `/workspace`, branch `2026-12-19-ezenki-lattice-dashboard`. No linked worktree was created; no merge is pending.
 - Preserve modified `codex-exec.sh` and untracked `docs/mockups/`.
 
@@ -17,14 +17,6 @@
 - Fresh design reviewer reported "nothing important left"; user approved the design.
 - Core, HTTP, Admin, Data and Event passed `/usr/local/go/bin/go test ./...` before implementation.
 - Installed Go: 1.27.5 at `/usr/local/go/bin/go`, initially absent from shell PATH. Node/npm exist for maintainer builds.
-
-## Next action
-
-After the user accepts the plan and activates Luna, read the complete design and
-plan, apply executing-plans, inspect checkout/worktree state, and begin Task 1's
-failing Admin search tests. Record commands/results/commits/remaining work and
-actual blockers after each task. Resume unfinished tasks after interruptions or
-compaction; this planning handoff is not implementation completion.
 
 ## Implementation status
 
@@ -48,11 +40,13 @@ compaction; this planning handoff is not implementation completion.
   tests, full tests, race, vet and formatting passed. `go mod tidy` completed.
 - Task 4: complete; commit `feat(dashboard): embed compiled local frontend resources` plus `d7f1c7a` branding asset isolation coverage. Resource/template isolation, path validation, embedded assets, local pinned dependencies, build script, and notices are in `dashboard/`. `npm ci` passed; two `npm run build` runs produced identical `static/dist` SHA-256 manifests; `/usr/local/go/bin/go test -count=1 ./...`, `go vet ./...`, and `git diff --check` passed. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-4-tests.log`.
 - Task 5: complete; shared mockup shell, helper templates, grouped navigation, safe full/fragment/history rendering, widgets/fallbacks, shared routes and base-path landing validation are implemented. `/usr/local/go/bin/go test -run 'Test(Rendering|Navigation|Overview)' -count=1 ./...`, full dashboard suite, and `go vet ./...` passed. Frontend was rebuilt twice with matching SHA-256 manifests.
-- Tasks 6–10: pending.
+- Task 6: complete; Admin JWT login/logout, current-admin/claims context, dynamic Admin permissions, return-path validation, HTTP and HTMX auth expiry behavior, CSRF protection, challenge-action rendering, and bounded request bodies are implemented. The real SQLite fixture covers account deactivation, permission updates, Admin outage, cross-origin and cookie-mismatched CSRF, unsafe HTMX expiry, single-use challenge continuation, and logout/login CSRF rotation. `/usr/local/go/bin/go test -run 'Test(Login|Authentication|HTMXAuthentication|CSRF)' -count=1 ./...`, `/usr/local/go/bin/go test -count=1 ./...`, `/usr/local/go/bin/go test -race -count=1 ./...`, `go vet ./...`, and `git diff --check` pass. Log: `.superpowers/sdd/2026-12-19-ezenki-lattice-dashboard/task-6-tests.log`.
+- Tasks 7–10: pending.
 
 ## Current implementation handoff
 
 The active Luna executor is on branch `2026-12-19-ezenki-lattice-dashboard`
-in `/workspace`. It is not a separate worktree and has not been merged. Tasks 1
-and 2 are complete. Task 3 is implemented and ready to commit. Continue with
-Task 4 without redoing completed search/configuration/discovery work.
+in `/workspace`. It is not a separate worktree and has not been merged. Tasks
+1–6 are complete. Continue with administrator management in Task 7, then
+application settings, docs/examples, browser verification, and the Go-only
+consumer build in Tasks 8–10. Preserve `codex-exec.sh` and `docs/mockups/`.

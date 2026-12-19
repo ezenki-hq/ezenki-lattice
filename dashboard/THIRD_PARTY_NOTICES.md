@@ -12,6 +12,8 @@ and installed `node_modules` tree. The direct dependencies are:
 | Alpine.js | 3.17.6 | MIT |
 | `@alpinejs/focus` | 3.17.6 | MIT |
 | esbuild | 0.28.2 | MIT |
+| `github.com/gorilla/csrf` | 1.7.3 | BSD-3-Clause |
+| `github.com/gorilla/securecookie` | 1.1.2 | BSD-3-Clause |
 
 Use `npm ci` and `npm ls --all --json` with the pinned lockfile to enumerate
 transitive packages and their license metadata when redistributing compiled

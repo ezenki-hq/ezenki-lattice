@@ -11,6 +11,7 @@ import (
 	"github.com/ezenki-hq/ezenki-lattice/admin"
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 	"testing/fstest"
 )
 
@@ -19,6 +20,15 @@ type stubAdmin struct {
 	admin.AdminSearchProvider
 }
 
+func (stubAdmin) ValidateToken(_ context.Context, token string) (admin.TokenClaims, error) {
+	if token != "valid" {
+		return admin.TokenClaims{}, admin.ErrInvalidToken
+	}
+	return admin.TokenClaims{RegisteredClaims: jwt.RegisteredClaims{Subject: "test-admin", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}}, nil
+}
+func (stubAdmin) GetAdmin(context.Context, string) (admin.Admin, error) {
+	return admin.Admin{ID: "test-admin", Name: "Test Admin", Email: "test@example.com", Active: true}, nil
+}
 func (stubAdmin) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
@@ -115,7 +125,9 @@ func TestDashboardRegistersPreparedRoutesOnMultipleHosts(t *testing.T) {
 	for _, host := range []*chi.Mux{chi.NewRouter(), chi.NewRouter()} {
 		m.RegisterRoutes(nil, host)
 		response := httptest.NewRecorder()
-		host.ServeHTTP(response, httptest.NewRequest("GET", "/ops/lattice/components/reports/items", nil))
+		req := httptest.NewRequest("GET", "/ops/lattice/components/reports/items", nil)
+		req.AddCookie(m.(*module).newAuthCookie("valid", time.Now().Add(time.Hour)))
+		host.ServeHTTP(response, req)
 		if response.Code != http.StatusNoContent {
 			t.Fatalf("host route status=%d body=%s", response.Code, response.Body.String())
 		}
@@ -258,6 +270,7 @@ func TestSharedOverviewAndEmbeddedAssetRoutes(t *testing.T) {
 	}{{"/nested/admin/overview", 200, "Available components", false}, {"/nested/admin/assets/dashboard/dashboard.css", 200, "dashboard-sidebar", false}, {"/nested/admin/assets/branding/logo.svg", 200, "<svg", false}, {"/nested/admin/", 303, "/nested/admin/overview", false}, {"/nested/admin/components/reports/", 200, "<!doctype html>", false}, {"/nested/admin/components/reports/", 200, "hx-swap-oob", true}} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.AddCookie(m.(*module).newAuthCookie("valid", time.Now().Add(time.Hour)))
 		if tc.hx {
 			req.Header.Set("HX-Request", "true")
 		}
