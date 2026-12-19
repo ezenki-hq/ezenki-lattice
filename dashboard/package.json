@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs"
+    "build": "tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs",
+    "build:example": "node examples/components/frontend/build.mjs"
   },
   "devDependencies": {
     "@alpinejs/focus": "3.17.6",

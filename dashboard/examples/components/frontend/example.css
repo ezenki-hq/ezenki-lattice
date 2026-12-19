@@ -1,0 +1,6 @@
+@import "tailwindcss/theme.css" layer(theme) prefix(ex);
+@import "tailwindcss/utilities.css" layer(utilities) prefix(ex);
+@source "../reports/templates";
+@source "../tools/templates";
+@source "../assets";
+.lattice-example { color: #182337; }

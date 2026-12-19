@@ -15,6 +15,8 @@ and installed `node_modules` tree. The direct dependencies are:
 | `github.com/gorilla/csrf` | 1.7.3 | BSD-3-Clause |
 | `github.com/gorilla/securecookie` | 1.1.2 | BSD-3-Clause |
 
+Upstream project/license references: [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss), [HTMX](https://github.com/bigskysoftware/htmx), [Alpine.js](https://github.com/alpinejs/alpine), [Alpine Focus](https://github.com/alpinejs/alpine/tree/main/packages/focus), [esbuild](https://github.com/evanw/esbuild), [gorilla/csrf](https://github.com/gorilla/csrf), and [gorilla/securecookie](https://github.com/gorilla/securecookie). Verify package metadata from the exact locked releases before redistributing.
+
 Use `npm ci` and `npm ls --all --json` with the pinned lockfile to enumerate
 transitive packages and their license metadata when redistributing compiled
 bundles. The generated JavaScript retains legal comments with esbuild's
