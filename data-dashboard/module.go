@@ -5,6 +5,7 @@ package datadashboard
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
@@ -26,6 +27,7 @@ type module struct {
 	component *component
 	mu        sync.RWMutex
 	store     data.Module
+	renderers map[string]FieldRenderer
 }
 
 // New validates configuration and creates a module with stable component identity.
@@ -80,8 +82,23 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	if len(portals) != 1 {
 		return fmt.Errorf("data dashboard requires exactly one Dashboard module (found %d)", len(portals))
 	}
+	providers := manager.FindModules[FieldRendererProvider]()
+	providerMaps := make(map[string]map[string]FieldRenderer, len(providers))
+	providerKeys := make([]string, 0, len(providers))
+	for providerKey := range providers {
+		providerKeys = append(providerKeys, providerKey)
+	}
+	sort.Strings(providerKeys)
+	for _, providerKey := range providerKeys {
+		providerMaps[providerKey] = providers[providerKey].GetDataDashboardFieldRenderers()
+	}
+	renderers, err := qualifyRenderers(providerMaps)
+	if err != nil {
+		return fmt.Errorf("discover data dashboard field renderers: %w", err)
+	}
 	m.mu.Lock()
 	m.store = selected
+	m.renderers = renderers
 	m.mu.Unlock()
 	return nil
 }

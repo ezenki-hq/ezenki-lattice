@@ -1,0 +1,30 @@
+# Data Dashboard implementation progress
+
+- Execution: native Luna implementation in `/home/codex/.codex/worktrees/06c4/workspace`.
+- Branch: `2026-12-19-ezenki-lattice-data-dashboard`, based on `9b0257b03f7b7aac2e267692261efd29c143932c`.
+- Merge status: not merged.
+- Design and ten-task plan were approved before implementation. `docs/mockups/data-dashboard-mockup/` remains unchanged.
+
+## Tasks
+
+- [x] 1. Data registration-time dashboard exclusion descriptor — `1f4ab78`.
+- [x] 2. Exclude all six Admin-owned models — `4425bd6`.
+- [x] 3. Optional authenticated portal component and module lifecycle — `e8a0d55`.
+- [x] 4. Model metadata, alias-safe policy, renderer discovery and sensitive presentation boundary — current task commit.
+- [ ] 5. Opaque typed record keys and bounded server-side queries.
+- [ ] 6. Field conversion, defaults/null handling and typed CRUD.
+- [ ] 7. Relationship discovery, selectors and transactional association policy.
+- [ ] 8. Authenticated URL state, handlers and operation enforcement.
+- [ ] 9. Mockup-based HTMX workspace, drawers and component assets.
+- [ ] 10. Samples, browser acceptance, documentation and complete verification.
+
+## Verification record
+
+- Task 1: Data tests, race tests and vet passed.
+- Task 2: Admin tests, race tests and vet passed.
+- Task 3: Data Dashboard tests and vet passed; existing Dashboard tests passed.
+- Task 4: `/usr/local/go/bin/go test ./... -run 'Test(Metadata|Policy|SensitiveProjection|Renderer)'`, `/usr/local/go/bin/go test -race ./...`, and `/usr/local/go/bin/go vet ./...` passed in `data-dashboard/`.
+
+## Next action
+
+Start Task 5 by writing failing tests for typed complete key tuples, malformed/wrong-model tokens, and server-side pagination, literal search, filters, and sort validation. Then implement AES-GCM tokens and typed GORM query builders.
