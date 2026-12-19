@@ -34,6 +34,10 @@ func TestResourcesTemplateIsolation(t *testing.T) {
 		if b.String() != tc.want {
 			t.Errorf("%s template = %q", tc.id, b.String())
 		}
+		var helper strings.Builder
+		if err := tmpl.ExecuteTemplate(&helper, "dashboard.button", ButtonView{Label: "Open", URL: "/admin", Variant: "primary"}); err != nil || !strings.Contains(helper.String(), "Open") {
+			t.Errorf("shared helper not available: output=%q err=%v", helper.String(), err)
+		}
 	}
 	for _, resources := range []Resources{
 		{Templates: fstest.MapFS{"x.gohtml": {Data: []byte(`{{define "dashboard.shell"}}override{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}},
