@@ -82,9 +82,12 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 			if existing.Type() != reflect.TypeOf(model) {
 				return fmt.Errorf("admin model key %q has incompatible type", key)
 			}
+			if !existing.DashboardExcluded() {
+				return fmt.Errorf("admin model key %q was pre-registered without dashboard exclusion; re-register it with data.ModelRegistration{Model: ..., DashboardExcluded: true}", key)
+			}
 			continue
 		}
-		if err := store.AddModels(map[string]any{key: model}); err != nil {
+		if err := store.AddModels(map[string]any{key: data.ModelRegistration{Model: model, DashboardExcluded: true}}); err != nil {
 			return fmt.Errorf("register admin model %q: %w", key, err)
 		}
 	}

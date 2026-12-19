@@ -6,6 +6,8 @@ The Admin module is an independent Go module for trusted application modules tha
 
 The application owns database connections and migrations. Run `admin.Models()` through the same migration system used by other application models before starting Lattice. Admin requires Data and optionally discovers Event. Core Setup order is unspecified. Modules should discover AdminProvider and use it from Run, after the Setup barrier.
 
+Admin registers its six internal models with `data.ModelRegistration{DashboardExcluded: true}` so they remain available to Admin and GORM while staying out of the optional Data Dashboard. If an application pre-registers an Admin model key, use the same exclusion descriptor. Admin Setup rejects a matching pre-registration that omitted the exclusion rather than exposing administrator credentials or internal authorization records.
+
 ```go
 adminModule, err := admin.New(admin.Config{
     JWTSigningSecret: secretFromApplication,

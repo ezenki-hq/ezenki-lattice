@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,63 @@ func TestSetupDependenciesAndModelRegistration(t *testing.T) {
 	defer cancel()
 	if err := core.RunLattice(ctx, map[string]core.Module{"data": dataModule, "admin": provider, "consumer": &consumer}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAdminModelsExcludedFromDashboard(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:admin-dashboard-excluded?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(Models()...); err != nil {
+		t.Fatal(err)
+	}
+	store, err := data.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := New(testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": store, "admin": provider}); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{modelAdmin, modelRole, modelPermission, modelRoleAssignment, modelRolePermission, modelAuthAttempt} {
+		definition, ok := store.GetModel(key)
+		if !ok || !definition.DashboardExcluded() {
+			t.Errorf("Admin model %q excluded=%v registered=%v", key, ok && definition.DashboardExcluded(), ok)
+		}
+	}
+	var roleCount int64
+	if err := db.Model(&AdminRole{}).Count(&roleCount).Error; err != nil || roleCount != 1 {
+		t.Fatalf("Admin bootstrap did not operate through the registered models: roles=%d err=%v", roleCount, err)
+	}
+}
+
+func TestAdminPreRegistrationExclusion(t *testing.T) {
+	for _, excluded := range []bool{true, false} {
+		t.Run(fmt.Sprintf("excluded=%t", excluded), func(t *testing.T) {
+			db, err := gorm.Open(sqlite.Open(fmt.Sprintf("file:admin-preregistered-%t?mode=memory&cache=shared", excluded)), &gorm.Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.AutoMigrate(Models()...); err != nil {
+				t.Fatal(err)
+			}
+			store, _ := data.New(db)
+			if err := store.AddModels(map[string]any{modelAdmin: data.ModelRegistration{Model: adminRecord{}, DashboardExcluded: excluded}}); err != nil {
+				t.Fatal(err)
+			}
+			provider, _ := New(testConfig())
+			err = core.RunLattice(runOnceContext(), map[string]core.Module{"data": store, "admin": provider})
+			if excluded && err != nil {
+				t.Fatalf("excluded pre-registration rejected: %v", err)
+			}
+			if !excluded && (err == nil || !strings.Contains(err.Error(), modelAdmin) || !strings.Contains(err.Error(), "dashboard")) {
+				t.Fatalf("non-excluded pre-registration error = %v", err)
+			}
+		})
 	}
 }
 

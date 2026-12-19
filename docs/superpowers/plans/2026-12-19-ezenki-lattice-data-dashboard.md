@@ -92,7 +92,7 @@ Assert Type/Schema/New/NewSlice/interface discovery still describe Article, sche
 
 **Interfaces:** Consume Task 1 descriptor/accessor. Admin's public provider and `Models() []any` remain unchanged.
 
-- [ ] **Write failing tests** `TestAdminModelsExcludedFromDashboard`, `TestAdminPreRegistrationExclusion`. For all six model keys assert `definition.DashboardExcluded() == true`, ordinary Data access still works, and migrations still use the original structs. Pre-register matching types with excluded true and false: true starts successfully; false returns an error naming that registration and required exclusion. Retain incompatible-type collision coverage and verify Admin authentication/roles continue working.
+- [x] **Write failing tests** `TestAdminModelsExcludedFromDashboard`, `TestAdminPreRegistrationExclusion`. For all six model keys assert `definition.DashboardExcluded() == true`, ordinary Data access still works, and migrations still use the original structs. Pre-register matching types with excluded true and false: true starts successfully; false returns an error naming that registration and required exclusion. Retain incompatible-type collision coverage and verify Admin authentication/roles continue working.
 
 ```go
 // Within TestAdminModelsExcludedFromDashboard after successful Core Setup:
@@ -103,10 +103,10 @@ for key, definition := range store.GetModels() {
 }
 ```
 
-- [ ] **Run failing tests:** Admin `go test ./... -run 'TestAdmin(ModelsExcludedFromDashboard|PreRegistrationExclusion)'`; expect false flags/incorrect Setup acceptance.
-- [ ] **Implement** excluded wrappers in Admin Setup and reject non-excluded matching pre-registration after its existing type check. Preserve migration checks and bootstrap behavior. Explain pre-registration compatibility in the README.
-- [ ] **Verify:** Admin `go test ./...`, `go test -race ./...`, `go vet ./...` pass.
-- [ ] **Commit:** `feat(admin): exclude owned models from the data dashboard`.
+- [x] **Run failing tests:** Admin `go test ./... -run 'TestAdmin(ModelsExcludedFromDashboard|PreRegistrationExclusion)'`; expect false flags/incorrect Setup acceptance.
+- [x] **Implement** excluded wrappers in Admin Setup and reject non-excluded matching pre-registration after its existing type check. Preserve migration checks and bootstrap behavior. Explain pre-registration compatibility in the README.
+- [x] **Verify:** Admin `go test ./...`, `go test -race ./...`, `go vet ./...` pass.
+- [x] **Commit:** `feat(admin): exclude owned models from the data dashboard`.
 
 ### Task 3: Add the optional module through existing component APIs
 
