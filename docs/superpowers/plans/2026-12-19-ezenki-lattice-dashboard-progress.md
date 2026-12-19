@@ -41,11 +41,16 @@ compaction; this planning handoff is not implementation completion.
   passed in dashboard. BasePath/defaults/CSRF key/listener snapshot and safe
   relative URL checks are implemented. Registered-route landing validation moves
   to Task 5 because routes are not assembled yet.
-- Tasks 3–10: pending.
+- Task 3: implementation and tests pass, commit pending. Core Setup discovers
+  module component providers, selects Admin and optional search provider, checks
+  IDs/navigation/widgets, records Chi routes and rejects duplicate patterns,
+  then publishes one prepared namespaced handler. Focused setup/router/namespace
+  tests, full tests, race, vet and formatting passed. `go mod tidy` completed.
+- Tasks 4–10: pending.
 
 ## Current implementation handoff
 
 The active Luna executor is on branch `2026-12-19-ezenki-lattice-dashboard`
-in `/workspace`. It is not a separate worktree and has not been merged. Task 1
-is complete; Task 2 is ready to commit. Continue with Task 3 and do not redo the
-completed search or configuration work.
+in `/workspace`. It is not a separate worktree and has not been merged. Tasks 1
+and 2 are complete. Task 3 is implemented and ready to commit. Continue with
+Task 4 without redoing completed search/configuration/discovery work.
