@@ -132,7 +132,8 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, m.config.BasePath+"/"+m.config.DefaultLandingPage, http.StatusSeeOther)
 	})
-	if !routeMatches(router, "GET", "/"+m.config.DefaultLandingPage) {
+	landingPath := strings.SplitN(m.config.DefaultLandingPage, "?", 2)[0]
+	if !routeMatches(router, "GET", "/"+landingPath) {
 		return fmt.Errorf("default landing page %q does not match a registered GET route", m.config.DefaultLandingPage)
 	}
 	m.mu.Lock()

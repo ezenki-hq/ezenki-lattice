@@ -29,6 +29,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listener address (loopback by default)")
 	insecure := flag.Bool("dev-http", false, "allow non-Secure cookies for explicitly local HTTP development")
 	flag.Parse()
+	var err error
 	for _, key := range []string{"LATTICE_ADMIN_EMAIL", "LATTICE_ADMIN_PASSWORD", "LATTICE_JWT_SECRET", "LATTICE_CSRF_KEY"} {
 		if strings.TrimSpace(os.Getenv(key)) == "" {
 			log.Fatalf("%s must be set", key)
@@ -36,6 +37,13 @@ func main() {
 	}
 	secret := []byte(os.Getenv("LATTICE_JWT_SECRET"))
 	csrfKey := []byte(os.Getenv("LATTICE_CSRF_KEY"))
+	lifetime := 30 * time.Minute
+	if configured := os.Getenv("LATTICE_ACCESS_TOKEN_LIFETIME"); configured != "" {
+		lifetime, err = time.ParseDuration(configured)
+		if err != nil || lifetime < time.Second {
+			log.Fatal("LATTICE_ACCESS_TOKEN_LIFETIME must be a duration of at least one second")
+		}
+	}
 	if len(csrfKey) != 32 {
 		log.Fatal("LATTICE_CSRF_KEY must contain exactly 32 bytes")
 	}
@@ -61,7 +69,7 @@ func main() {
 	}
 	admins, err := admin.New(admin.Config{
 		InitialSuperAdmin: &admin.InitialSuperAdminConfig{Email: os.Getenv("LATTICE_ADMIN_EMAIL"), Name: "Example Administrator", Password: os.Getenv("LATTICE_ADMIN_PASSWORD")},
-		JWTSigningSecret:  secret, JWTIssuer: "lattice-dashboard-example", AccessTokenLifetime: 30 * time.Minute, AuthenticationAttemptExpiration: 10 * time.Minute,
+		JWTSigningSecret:  secret, JWTIssuer: "lattice-dashboard-example", AccessTokenLifetime: lifetime, AuthenticationAttemptExpiration: 10 * time.Minute,
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -74,7 +82,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	modules := map[string]core.Module{
-		"data": store, "admin": admins, "examples": componentModule, "dashboard": dash,
+		"data": store, "admin": admins, "third-party": componentModule, "dashboard": dash,
 		"http":   latticehttp.New(latticehttp.Config{Endpoints: map[string]string{"admin-ui": *listen}, Listeners: map[string]latticehttp.ListenerConfig{*listen: {ReadHeaderTimeout: 5 * time.Second, ShutdownTimeout: 10 * time.Second}}}),
 		"health": healthModule{},
 	}

@@ -72,7 +72,15 @@ func (Tools) RegisterRoutes(r chi.Router, c *dashboard.ComponentContext) error {
 	if err != nil {
 		return err
 	}
-	r.Get("/", render(c, "tools/templates/index.gohtml", "Example tools", "Demo only · tools status", checkURL))
+	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+		data := struct {
+			Text, URL string
+			Dropdown  dashboard.DropdownView
+		}{Text: "Demo only · tools status", URL: checkURL, Dropdown: dashboard.DropdownView{Label: "Example actions", Items: []dashboard.DropdownItem{{Label: "Nested check", URL: checkURL}}}}
+		if err := c.Render(w, r, dashboard.Page{Template: "tools/templates/index.gohtml", Title: "Example tools", NavigationID: "home", Data: data}); err != nil {
+			c.Error(w, r, http.StatusInternalServerError, "Unable to render example tools")
+		}
+	})
 	r.Get("/nested/check", render(c, "tools/templates/detail.gohtml", "Example tool check", "Demo only · nested route", checkURL))
 	return nil
 }

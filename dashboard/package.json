@@ -4,10 +4,13 @@
   "type": "module",
   "scripts": {
     "build": "tailwindcss -i frontend/app.css -o static/dist/dashboard.css --minify && node scripts/build.mjs",
-    "build:example": "node examples/components/frontend/build.mjs"
+    "build:example": "node examples/components/frontend/build.mjs",
+    "test:browser": "playwright test --config browser/playwright.config.mjs"
   },
   "devDependencies": {
     "@alpinejs/focus": "3.17.6",
+    "@playwright/test": "1.66.1",
+    "@sparticuz/chromium": "158.0.1",
     "@tailwindcss/cli": "4.3.5",
     "alpinejs": "3.17.6",
     "esbuild": "0.28.2",

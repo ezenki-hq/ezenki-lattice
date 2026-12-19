@@ -2,12 +2,14 @@ package components_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
@@ -97,7 +99,7 @@ func TestExternalComponentsRegisterIsolatedRoutesTemplatesAndAssets(t *testing.T
 			}
 		}
 	}
-	for _, tc := range []struct{ path, needle string }{{"/ops/lattice/assets/components/example-reports/reports/app.css", ".lattice-example"}, {"/ops/lattice/assets/components/example-tools/tools/app.css", ".lattice-example"}, {"/ops/lattice/assets/components/example-reports/reports/app.js", "examplePanel"}, {"/ops/lattice/assets/components/example-tools/tools/app.js", "exampleToolPanel"}} {
+	for _, tc := range []struct{ path, needle string }{{"/ops/lattice/assets/components/example-reports/reports/app.css", ".lattice-example"}, {"/ops/lattice/assets/components/example-tools/tools/app.css", ".lattice-example"}, {"/ops/lattice/assets/components/example-reports/reports/app.js", "examplePanel"}, {"/ops/lattice/assets/components/example-tools/tools/app.js", "example-dialog-open"}} {
 		req, _ := http.NewRequest(http.MethodGet, server.URL+tc.path, nil)
 		req.AddCookie(&http.Cookie{Name: "lattice_ops_lattice_auth", Value: token, Path: "/ops/lattice"})
 		resp, err := client.Do(req)
@@ -149,5 +151,27 @@ func TestExternalComponentsRegisterIsolatedRoutesTemplatesAndAssets(t *testing.T
 	}
 	if len(components.New().GetDashboardComponents()) != 2 {
 		t.Fatal("example module did not expose both components")
+	}
+}
+
+func TestExternalAuthenticationActionAdapterUsesPublicAPI(t *testing.T) {
+	action := dashboard.AuthenticationActionUI{
+		Resources: dashboard.Resources{Templates: fstest.MapFS{"challenge.gohtml": {Data: []byte(`{{define "challenge"}}Enter code{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}},
+		Template:  "challenge",
+		Data: func(_ context.Context, raw json.RawMessage) (any, error) {
+			var data map[string]string
+			err := json.Unmarshal(raw, &data)
+			return data, err
+		},
+		Parse: func(r *http.Request) (any, error) {
+			if err := r.ParseForm(); err != nil {
+				return nil, err
+			}
+			return map[string]string{"code": r.PostForm.Get("code")}, nil
+		},
+	}
+	config := dashboard.Config{CSRFKey: []byte("abcdef0123456789abcdef0123456789"), AuthenticationActions: map[string]dashboard.AuthenticationActionUI{"verify.code": action}}
+	if _, err := dashboard.New(config); err != nil {
+		t.Fatalf("public authentication action config: %v", err)
 	}
 }

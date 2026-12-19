@@ -1,7 +1,15 @@
 window.Alpine.data("dashboardShell", () => ({
   sidebarOpen: false,
-  openSidebar() { this.sidebarOpen = true; document.getElementById("dashboard-sidebar")?.classList.add("open"); },
-  closeSidebar() { this.sidebarOpen = false; document.getElementById("dashboard-sidebar")?.classList.remove("open"); },
+  openSidebar() {
+    this.sidebarOpen = true;
+    document.getElementById("dashboard-sidebar")?.classList.add("open");
+    this.$nextTick(() => document.querySelector("#dashboard-sidebar .brand")?.focus());
+  },
+  closeSidebar() {
+    this.sidebarOpen = false;
+    document.getElementById("dashboard-sidebar")?.classList.remove("open");
+    this.$nextTick(() => document.querySelector(".mobile-menu")?.focus());
+  },
 }));
 window.Alpine.data("dashboardDialog", () => ({
   close() { this.$el.closest("dialog")?.close(); },
@@ -23,5 +31,5 @@ document.addEventListener("htmx:afterSwap", (event) => {
   window.Alpine.$data(document.body)?.closeSidebar();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") document.getElementById("dashboard-sidebar")?.classList.remove("open");
+  if (event.key === "Escape") window.Alpine.$data(document.body)?.closeSidebar();
 });

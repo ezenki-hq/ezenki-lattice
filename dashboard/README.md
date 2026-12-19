@@ -92,11 +92,30 @@ Dashboard calls the configured existing Admin provider for authentication, token
 Expired, invalid and deactivated credentials are rejected. HTMX receives a login transition header so an expired request navigates to the login view rather than swapping a login document into workspace content. Admin/provider outages remain service errors; they do not clear authentication cookies. A reverse proxy must preserve the request's secure transport semantics and must not let untrusted clients spoof forwarded headers. Authentication action adapters are keyed by the action key and keep parsing and display mapping explicit:
 
 ```go
+import (
+    "context"
+    "encoding/json"
+    "net/http"
+    "testing/fstest"
+
+    "github.com/ezenki-hq/ezenki-lattice/dashboard"
+)
+
 action := dashboard.AuthenticationActionUI{
-    Resources: dashboard.Resources{Templates: challengeFS, TemplatePatterns: []string{"*.gohtml"}},
+    Resources: dashboard.Resources{
+        Templates: fstest.MapFS{"challenge.gohtml": &fstest.MapFile{Data: []byte(`{{define "challenge"}}Enter code{{end}}`)}},
+        TemplatePatterns: []string{"*.gohtml"},
+    },
     Template: "challenge",
-    Data: func(_ context.Context, raw json.RawMessage) (any, error) { return decodeChallenge(raw) },
-    Parse: func(r *http.Request) (any, error) { return map[string]string{"code": r.PostForm.Get("code")}, nil },
+    Data: func(_ context.Context, raw json.RawMessage) (any, error) {
+        var view struct { Prompt string `json:"prompt"` }
+        err := json.Unmarshal(raw, &view)
+        return view, err
+    },
+    Parse: func(r *http.Request) (any, error) {
+        if err := r.ParseForm(); err != nil { return nil, err }
+        return map[string]string{"code": r.PostForm.Get("code")}, nil
+    },
 }
 cfg.AuthenticationActions = map[string]dashboard.AuthenticationActionUI{"verify.code": action}
 ```
@@ -116,7 +135,7 @@ cd dashboard
 go run ./examples/server
 ```
 
-The application migrates Admin tables before `RunLattice`, uses SQLite, listens on `127.0.0.1:8080`, provides `/healthz`, and mounts the dashboard at `/ops/lattice`. `-listen` changes the address. `-dev-http` explicitly enables non-Secure cookies for local HTTP. No sample production credentials are included. A Go-only consumer can build the example with `go build ./examples/server`; the embedded templates and component assets need no Node installation.
+The application migrates Admin tables before `RunLattice`, uses SQLite, listens on `127.0.0.1:8080`, provides `/healthz`, and mounts the dashboard at `/ops/lattice`. `-listen` changes the address. `-dev-http` explicitly enables non-Secure cookies for local HTTP. `LATTICE_ACCESS_TOKEN_LIFETIME` can override the default 30-minute token lifetime for test deployments. No sample production credentials are included. A Go-only consumer can build the example with `go build ./examples/server`; the embedded templates and component assets need no Node installation.
 
 ## Maintainer frontend build
 
@@ -141,4 +160,12 @@ go test ./examples/...
 go build -o /tmp/lattice-dashboard-example ./examples/server
 ```
 
-Maintainer browser verification and the isolated Go-only consumer build are documented in the repository implementation plan and scripts.
+Maintainer browser verification starts the Go-built sample server, runs desktop/mobile flows in local Chromium, and saves screenshots under `browser/screenshots/`:
+
+```sh
+cd dashboard
+npm ci
+npm run test:browser
+```
+
+`@sparticuz/chromium` supplies a local Chromium binary and its Linux libraries for restricted development containers. The suite checks login, full and HTMX navigation, browser history, account/role operations, password/profile flows, dialog/dropdown/sidebar focus behavior, expiry/deactivation, external requests and browser errors. Run `./scripts/verify-go-only.sh` separately to build and run a temporary consumer with Node tools absent from PATH.
