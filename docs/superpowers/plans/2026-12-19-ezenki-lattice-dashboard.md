@@ -312,12 +312,12 @@ Relative routes under `components/admins`; permission suffixes below mean the ex
 | GET `/accounts/{adminID}/permissions` | admin.admins.read + admin.permissions.read |
 | POST `/roles/{roleID}/permissions/assign`; POST `/roles/{roleID}/permissions/remove` | admin.permissions.assign + admin.roles.read |
 
-- [ ] `TestRoleManagementFlow`: create/read/update/delete, account role assign/remove, multiple roles, effective permission union, inactive-account behavior. Definitions read-only; ordinary and HTMX forms use canonical redirects.
-- [ ] Table-driven `TestRolePermissionEndpointAuthorization`: test every route with none/partial/all permissions; missing any all-of grant => 403 without mutation. Role-read alone never exposes definitions through enrichment; direct links/forged POSTs remain protected.
-- [ ] `TestProtectedAdministrationErrors`: last active Super Admin delete/deactivate/role removal, protected-role rename/delete/explicit permission assignment preserve state and display safe Admin 409 errors. Reuse the provider's transactions/protections rather than reproducing them.
-- [ ] `TestLargeRolePermissionCollections`: at least 55 roles/definitions; later-page role and permission selection/assignment work; account roles/effective permissions beyond row 50 remain reachable. Use a test module's namespaced AdminPermissionProvider and cheap role fixtures, avoiding dozens of expensive password hashes.
-- [ ] Run `go test -run 'Test(Role|ProtectedAdministration|LargeRole)' ./...`; expect red. Implement provider-only handlers, lookahead/pagination and explicit assignment actions. Distinguish success/failure per operation without claiming rollback across independent Admin calls.
-- [ ] Add real roles/permissions nav and action visibility, empty/validation states/protected-role explanations. Rebuild CSS; run full Dashboard and Admin tests; expect PASS. Commit: `feat(dashboard): manage roles and existing permission assignments`.
+- [x] `TestRoleManagementFlow`: create/read/update/delete, account role assign/remove, multiple roles, effective permission union, inactive-account behavior. Definitions remain read-only; normal PRG and HTMX forms return canonical Dashboard locations.
+- [x] Table-driven `TestRolePermissionEndpointAuthorization`: every route is checked with no/partial/all grants; missing any all-of grant returns 403 without mutation. Role-read alone does not expose definitions; direct links and forged POSTs remain protected.
+- [x] `TestProtectedAdministrationErrors`: last active Super Admin delete/deactivate/role removal, and protected-role rename/delete/explicit permission assignment preserve provider state and display safe Admin 409 errors. Admin's own protections/transactions are used.
+- [x] `TestLargeRolePermissionCollections`: 55 roles/definitions; later-page role and permission selection/assignment work; account roles and effective permissions beyond row 50 remain reachable. Test permission definitions use a namespaced provider and role fixtures avoid repeated password hashing.
+- [x] Ran `go test -run 'Test(Role|ProtectedAdministration|LargeRole)' ./...`. Handlers use Admin providers only, with lookahead pagination and explicit assignment operations. Each independent Admin operation reports its own result.
+- [x] Added permission-aware roles/permissions navigation, action controls, validation/empty states, and protected-role explanations. Rebuilt CSS; focused/full Dashboard tests, race tests, vet, and Admin tests pass. Commit: `feat(dashboard): manage roles and existing permission assignments`.
 
 ### Task 9: Add public-API examples and documentation
 

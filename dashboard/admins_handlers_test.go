@@ -201,7 +201,7 @@ func TestAdminOperationErrorsStayUsefulAndSafe(t *testing.T) {
 		err      error
 		status   int
 		contains string
-	}{{admin.ErrLastSuperAdmin, http.StatusConflict, "last active Super Admin"}, {admin.ErrProtectedRole, http.StatusConflict, "protected Super Admin access"}, {admin.ErrInvalidInput, http.StatusUnprocessableEntity, "Check the administrator details"}, {errors.New("UNIQUE constraint failed: secret_table.password_hash"), http.StatusServiceUnavailable, "The request could not be completed"}} {
+	}{{admin.ErrLastSuperAdmin, http.StatusConflict, "last active Super Admin"}, {admin.ErrProtectedRole, http.StatusConflict, "protected Super Admin role"}, {admin.ErrInvalidInput, http.StatusUnprocessableEntity, "Check the administrator details"}, {errors.New("UNIQUE constraint failed: secret_table.password_hash"), http.StatusServiceUnavailable, "The request could not be completed"}} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest(http.MethodGet, "/admin/components/admins/accounts", nil)
 		handleAdminOperationError(ctx, w, r, tc.err)

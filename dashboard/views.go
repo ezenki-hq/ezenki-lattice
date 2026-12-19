@@ -21,6 +21,7 @@ type TableRow struct {
 }
 type PaginationView struct {
 	CurrentPage, TotalPages, Total int
+	PageSize                       int
 	PreviousURL, NextURL           string
 }
 type FormView struct {

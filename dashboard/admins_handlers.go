@@ -17,8 +17,10 @@ type accountsPage struct {
 	CanWrite   bool
 }
 type accountDetailPage struct {
-	Account  admin.Admin
-	CanWrite bool
+	Account            admin.Admin
+	CanWrite           bool
+	CanReadRoles       bool
+	CanReadPermissions bool
 }
 type accountFormPage struct {
 	Account      admin.Admin
@@ -113,7 +115,17 @@ func (c *administration) account(ctx *ComponentContext) http.HandlerFunc {
 			ctx.Error(w, r, http.StatusServiceUnavailable, "permission check unavailable")
 			return
 		}
-		renderAdminPage(ctx, w, r, "admins.account", account.Name, accountDetailPage{Account: account, CanWrite: canWrite}, http.StatusOK)
+		canReadRoles, err := ctx.HasPermissions(r, "admin.roles.read")
+		if err != nil {
+			ctx.Error(w, r, http.StatusServiceUnavailable, "permission check unavailable")
+			return
+		}
+		canReadPermissions, err := ctx.HasPermissions(r, "admin.permissions.read")
+		if err != nil {
+			ctx.Error(w, r, http.StatusServiceUnavailable, "permission check unavailable")
+			return
+		}
+		renderAdminPage(ctx, w, r, "admins.account", account.Name, accountDetailPage{Account: account, CanWrite: canWrite, CanReadRoles: canReadRoles, CanReadPermissions: canReadPermissions}, http.StatusOK)
 	}
 }
 
@@ -246,9 +258,9 @@ func handleAdminOperationError(ctx *ComponentContext, w http.ResponseWriter, r *
 	case errors.Is(err, admin.ErrInvalidInput):
 		renderAdminPage(ctx, w, r, "admins.notice", "Invalid administrator details", noticePage{Message: "Check the administrator details and try again."}, http.StatusUnprocessableEntity)
 	case errors.Is(err, admin.ErrLastSuperAdmin):
-		renderAdminPage(ctx, w, r, "admins.notice", "Administrator cannot be changed", noticePage{Message: "The last active Super Admin cannot be deactivated or deleted."}, http.StatusConflict)
+		renderAdminPage(ctx, w, r, "admins.notice", "Administrator cannot be changed", noticePage{Message: "The last active Super Admin cannot be deactivated, deleted, or lose the protected role."}, http.StatusConflict)
 	case errors.Is(err, admin.ErrProtectedRole):
-		renderAdminPage(ctx, w, r, "admins.notice", "Administrator cannot be changed", noticePage{Message: "This administrator has protected Super Admin access."}, http.StatusConflict)
+		renderAdminPage(ctx, w, r, "admins.notice", "Administrator cannot be changed", noticePage{Message: "The protected Super Admin role cannot be renamed, deleted, or given explicit permission assignments."}, http.StatusConflict)
 	case errors.Is(err, admin.ErrConflict):
 		renderAdminPage(ctx, w, r, "admins.notice", "Administrator was changed", noticePage{Message: "The administrator changed during this request. Reload and try again."}, http.StatusConflict)
 	default:
