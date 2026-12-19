@@ -1,6 +1,6 @@
 # Ezenki Lattice data dashboard design
 
-Status: proposed; awaiting user approval before implementation planning.
+Status: approved by the user on 2026-12-19, including the mockup-based revision. Implementation planning is authorized; implementation uses Luna after the user's model switch.
 
 Visual and interaction reference: `docs/mockups/data-dashboard-mockup/` (`index.html`, `styles.css`, `app.js`, `data.js`). The user explicitly approved this mockup as authoritative for the component UI and interactions, retaining the existing admin portal shell. This revision replaces the earlier generic page-based frontend proposal. The mockup remains a reference artifact; its fictional registry, in-memory CRUD, client-side query execution, and copied portal shell are not production architecture.
 
