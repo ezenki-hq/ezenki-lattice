@@ -25,13 +25,13 @@ button, input, select, textarea { font: inherit; }
 .brand-logo { width:38px; height:38px; object-fit:contain; border-radius:11px; background:#636be8; }
 .brand strong { display:block; font-size:17px; letter-spacing:-.45px; line-height:1.2; }
 .brand small { display:block; margin-top:3px; color:#a8b5cc; font-size:11px; letter-spacing:.35px; }
-.navigation { display:flex; flex-direction:column; gap:3px; }
+.navigation { display:flex; flex:1; min-height:0; flex-direction:column; gap:3px; overflow-y:auto; }
 .nav-item { position:relative; display:flex; align-items:center; gap:11px; padding:11px 12px; border-radius:7px; color:inherit; font-size:13px; font-weight:530; }
 .nav-item:hover { background:#24334a; color:#fff; }
 .nav-item.active { background:#34405d; color:#fff; font-weight:650; }
 .nav-item.active:before { content:""; position:absolute; left:-14px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:#8a92ff; }
 .nav-icon { width:18px; text-align:center; color:#aeb4ff; font-size:18px; }
-.sidebar-account { margin-top:auto; border-top:1px solid #334056; padding:15px 7px 0; display:flex; align-items:center; gap:10px; }
+.sidebar-account { flex:none; margin-top:auto; border-top:1px solid #334056; padding:15px 7px 0; display:flex; align-items:center; gap:10px; }
 .account-avatar,.header-avatar { display:grid; place-items:center; flex:none; width:34px; height:34px; border-radius:50%; background:#b8baff; color:#2e326f; font-size:12px; font-weight:650; }
 .account-name { flex:1; min-width:0; }
 .account-name strong,.account-name small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

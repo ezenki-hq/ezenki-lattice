@@ -1,3 +1,4 @@
+window.htmx.config.refreshOnHistoryMiss = true;
 window.Alpine.data("dashboardShell", () => ({
   sidebarOpen: false,
   openSidebar() {
@@ -22,7 +23,7 @@ document.addEventListener("htmx:configRequest", (event) => {
   if (token) event.detail.headers["X-CSRF-Token"] = token;
 });
 document.addEventListener("htmx:beforeSwap", (event) => {
-  if ([400, 401, 403, 404, 405, 422, 500, 503].includes(event.detail.xhr?.status)) event.detail.shouldSwap = true;
+  if ([400, 401, 403, 404, 405, 409, 422, 500, 503].includes(event.detail.xhr?.status)) event.detail.shouldSwap = true;
 });
 document.addEventListener("htmx:afterSwap", (event) => {
   if (event.detail.target?.id !== "dashboard-workspace") return;

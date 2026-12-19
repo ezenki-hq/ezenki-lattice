@@ -46,7 +46,7 @@ func TestRenderingFullFragmentAndHistory(t *testing.T) {
 			if tc.full && (!strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "dashboard-workspace")) {
 				t.Errorf("expected document shell: %s", body)
 			}
-			if !tc.full && (strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "hx-swap-oob") || !strings.Contains(body, "dashboard-workspace")) {
+			if !tc.full && (strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "hx-swap-oob") || !strings.Contains(body, "dashboard-workspace") || !strings.Contains(body, `id="dashboard-breadcrumbs" hx-swap-oob="outerHTML"`)) {
 				t.Errorf("expected workspace fragment and OOB navigation: %s", body)
 			}
 			if w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-Request") || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "HX-History-Restore-Request") || !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "Accept-Encoding") {
@@ -85,6 +85,9 @@ func TestRenderingEscapesAndBuffersFailures(t *testing.T) {
 			ctx.Error(w, req, status, "sensitive SQL detail")
 			if w.Code != status || strings.Contains(w.Body.String(), "sensitive SQL") || (!hx && !strings.Contains(w.Body.String(), "<!doctype html>")) || (hx && strings.Contains(w.Body.String(), "<!doctype html>")) {
 				t.Errorf("unsafe error status=%d hx=%v body=%s", w.Code, hx, w.Body.String())
+			}
+			if hx && strings.Count(w.Body.String(), `id="dashboard-workspace"`) != 1 {
+				t.Errorf("error fragment must preserve the workspace replacement target: %s", w.Body.String())
 			}
 		}
 	}

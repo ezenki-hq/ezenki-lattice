@@ -98,10 +98,12 @@ func normalizeConfig(config Config) (Config, error) {
 	if config.DefaultLandingPage == "" {
 		config.DefaultLandingPage = "overview"
 	}
-	if _, err := validateRelativeURL(config.DefaultLandingPage); err != nil {
+	landing, err := validateRelativeURL(config.DefaultLandingPage)
+	if err != nil {
 		return Config{}, fmt.Errorf("invalid default landing page: %w", err)
 	}
-	if config.DefaultLandingPage == "login" || config.DefaultLandingPage == "login/continue" || config.DefaultLandingPage == "logout" || strings.HasPrefix(config.DefaultLandingPage, "assets/") {
+	landingPath := strings.TrimPrefix(landing.Path, "/")
+	if landingPath == "login" || strings.HasPrefix(landingPath, "login/") || landingPath == "logout" || strings.HasPrefix(landingPath, "assets/") {
 		return Config{}, errors.New("default landing page cannot target authentication or assets")
 	}
 	if config.CookieNamePrefix == "" {

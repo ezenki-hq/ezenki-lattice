@@ -93,6 +93,31 @@ func TestAssetEntryPathsRejectUnsafeFiles(t *testing.T) {
 	}
 }
 
+func TestAssetsWithoutFilesystemReturnNotFound(t *testing.T) {
+	handler, err := assetHandler("/admin/assets/components/empty/", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/admin/assets/components/empty/missing.js", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("missing component asset status=%d body=%q", response.Code, response.Body.String())
+	}
+}
+
+func TestComponentAssetURLValidatesDeclaredAsset(t *testing.T) {
+	ctx := &ComponentContext{componentID: "reports", basePath: "/ops/lattice", resources: Resources{Assets: fstest.MapFS{"nested/chart.svg": {Data: []byte("<svg/>")}}}}
+	got, err := ctx.AssetURL("nested/chart.svg")
+	if err != nil || got != "/ops/lattice/assets/components/reports/nested/chart.svg" {
+		t.Fatalf("AssetURL=%q err=%v", got, err)
+	}
+	for _, name := range []string{"", "../secret.svg", "nested/missing.svg", ".hidden.svg"} {
+		if got, err := ctx.AssetURL(name); err == nil {
+			t.Errorf("AssetURL(%q)=%q; want error", name, got)
+		}
+	}
+}
+
 func TestEmbeddedResourcesComplete(t *testing.T) {
 	files := EmbeddedFiles()
 	for _, name := range []string{
@@ -119,6 +144,30 @@ func TestEmbeddedResourcesComplete(t *testing.T) {
 			if !strings.Contains(strings.ToLower(tag), " src=") {
 				t.Errorf("template %s contains inline executable JavaScript", name)
 			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAdminHTMXWorkspaceTargetsUseOuterSwap(t *testing.T) {
+	adminTemplates, err := fs.Sub(embeddedFiles, "templates/admins")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fs.WalkDir(adminTemplates, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		body, err := fs.ReadFile(adminTemplates, name)
+		if err != nil {
+			return err
+		}
+		unmatched := strings.ReplaceAll(string(body), `hx-target="#dashboard-workspace" hx-swap="outerHTML"`, "")
+		if strings.Contains(unmatched, `hx-target="#dashboard-workspace"`) {
+			t.Errorf("%s targets a complete workspace fragment without outerHTML swap", name)
 		}
 		return nil
 	})

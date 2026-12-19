@@ -132,8 +132,8 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, m.config.BasePath+"/"+m.config.DefaultLandingPage, http.StatusSeeOther)
 	})
-	landingPath := strings.SplitN(m.config.DefaultLandingPage, "?", 2)[0]
-	if !routeMatches(router, "GET", "/"+landingPath) {
+	landing, _ := validateRelativeURL(m.config.DefaultLandingPage)
+	if !routeMatches(router, "GET", "/"+strings.TrimPrefix(landing.Path, "/")) {
 		return fmt.Errorf("default landing page %q does not match a registered GET route", m.config.DefaultLandingPage)
 	}
 	m.mu.Lock()
@@ -193,7 +193,8 @@ func (m *module) handleOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity, _ := Administrator(r.Context())
-	view := PageView{ApplicationName: m.config.ApplicationName, Title: "Overview", BasePath: m.config.BasePath, Administrator: identity, Navigation: navigation, NavigationGroups: groupNavigation(navigation), ActiveNavigation: "overview", CSRFToken: csrf.Token(r), CSRFField: csrf.TemplateField(r)}
+	styles, scripts := componentEntryURLs(components, m.config.BasePath)
+	view := PageView{ApplicationName: m.config.ApplicationName, Title: "Overview", BasePath: m.config.BasePath, Administrator: identity, Navigation: navigation, NavigationGroups: groupNavigation(navigation), ActiveNavigation: "overview", ComponentStyles: styles, ComponentScripts: scripts, CSRFToken: csrf.Token(r), CSRFField: csrf.TemplateField(r)}
 	fallback := []NavigationItem(nil)
 	if len(widgets) == 0 {
 		fallback, err = overviewFallback(components, m.config.BasePath, allowed)
@@ -211,6 +212,19 @@ func (m *module) handleOverview(w http.ResponseWriter, r *http.Request) {
 	if err := renderShell(w, r, view, template.HTML(content.String()), http.StatusOK, widgets, fallback); err != nil {
 		writeDashboardError(w, r, m.config.BasePath, http.StatusInternalServerError)
 	}
+}
+
+func componentEntryURLs(components []registeredComponent, basePath string) ([]string, []string) {
+	var styles, scripts []string
+	for _, component := range components {
+		for _, name := range component.resources.Stylesheets {
+			styles = appendUnique(styles, assetURL(basePath, component.component.ID(), name))
+		}
+		for _, name := range component.resources.Scripts {
+			scripts = appendUnique(scripts, assetURL(basePath, component.component.ID(), name))
+		}
+	}
+	return styles, scripts
 }
 func (m *module) permissionChecker(r *http.Request) permissionCheck {
 	return func(_ string, required []string) (bool, error) {

@@ -238,6 +238,8 @@ func writeDashboardError(w http.ResponseWriter, r *http.Request, base string, st
 	name := "dashboard.error"
 	if full {
 		name = "dashboard.error-document"
+	} else {
+		name = "dashboard.error-page"
 	}
 	if err := dashboardTemplate.ExecuteTemplate(&body, name, view); err != nil {
 		http.Error(w, title, status)

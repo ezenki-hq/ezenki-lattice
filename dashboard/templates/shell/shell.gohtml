@@ -1,4 +1,5 @@
 {{define "dashboard.navigation"}}{{range .NavigationGroups}}<section class="nav-section"><div class="nav-label">{{.Label}}</div>{{range .Items}}<a class="nav-item{{if .Active}} active{{end}}" href="{{.URL}}" hx-get="{{.URL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true"><span class="nav-icon" aria-hidden="true">{{.IconGlyph}}</span><span>{{.Label}}</span></a>{{end}}</section>{{end}}{{end}}
+{{define "dashboard.breadcrumbs"}}<a href="{{.BasePath}}/overview">Home</a>{{range .Breadcrumbs}}<span aria-hidden="true">/</span>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}<strong>{{.Label}}</strong>{{end}}{{end}}{{end}}
 {{define "dashboard.shell"}}<!doctype html>
 <html lang="en" hx-history="false">
 <head>
@@ -20,10 +21,10 @@
 </aside>
 <button class="sidebar-overlay" x-show="sidebarOpen" x-cloak @click="closeSidebar()" aria-label="Close navigation"></button>
 <div class="dashboard-main">
-<header class="dashboard-header"><button class="mobile-menu" x-cloak @click="openSidebar()" aria-label="Open navigation">☰</button><div class="breadcrumbs"><a href="{{.BasePath}}/overview">Home</a>{{range .Breadcrumbs}}<span aria-hidden="true">/</span>{{if .URL}}<a href="{{.URL}}">{{.Label}}</a>{{else}}<strong>{{.Label}}</strong>{{end}}{{end}}</div><div class="header-user"><span>{{.Administrator.Name}}</span><span class="header-avatar" aria-hidden="true">{{if .Administrator.Name}}{{slice .Administrator.Name 0 1}}{{else}}A{{end}}</span></div></header>
+<header class="dashboard-header"><button class="mobile-menu" x-cloak @click="openSidebar()" aria-label="Open navigation">☰</button><div class="breadcrumbs" id="dashboard-breadcrumbs">{{template "dashboard.breadcrumbs" .}}</div><div class="header-user"><span>{{.Administrator.Name}}</span><span class="header-avatar" aria-hidden="true">{{if .Administrator.Name}}{{slice .Administrator.Name 0 1}}{{else}}A{{end}}</span></div></header>
 <main id="dashboard-workspace">{{.Content}}</main>
 </div></div></body></html>{{end}}
-{{define "dashboard.fragment"}}<main id="dashboard-workspace">{{.Content}}</main><nav id="dashboard-navigation" class="navigation" hx-swap-oob="innerHTML">{{template "dashboard.navigation" .}}</nav><title hx-swap-oob="true">{{if .Title}}{{.Title}} · {{end}}{{.ApplicationName}}</title>{{end}}
+{{define "dashboard.fragment"}}<main id="dashboard-workspace">{{.Content}}</main><nav id="dashboard-navigation" class="navigation" hx-swap-oob="innerHTML">{{template "dashboard.navigation" .}}</nav><div class="breadcrumbs" id="dashboard-breadcrumbs" hx-swap-oob="outerHTML">{{template "dashboard.breadcrumbs" .}}</div><title hx-swap-oob="true">{{if .Title}}{{.Title}} · {{end}}{{.ApplicationName}}</title>{{end}}
 {{define "dashboard.error-page"}}<main id="dashboard-workspace"><section class="panel error-panel"><div class="status-icon">{{.Status}}</div><h1>{{.Title}}</h1><p>{{.Message}}</p><a class="button button-primary" href="{{.BasePath}}/overview">Return to dashboard</a></section></main>{{end}}
 {{define "dashboard.error-document"}}<!doctype html><html lang="en" hx-history="false"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Title}}</title><link rel="stylesheet" href="{{.BasePath}}/assets/dashboard/dashboard.css"></head><body class="dashboard-body"><main class="error-page"><section class="panel error-panel"><div class="status-icon">{{.Status}}</div><h1>{{.Title}}</h1><p>{{.Message}}</p></section></main></body></html>{{end}}
 

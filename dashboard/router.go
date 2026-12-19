@@ -9,7 +9,10 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type routeRecord struct{ method, pattern string }
+type routeRecord struct {
+	method, pattern string
+	subtree         bool
+}
 type routeRecorder struct {
 	chi.Router
 	records *[]routeRecord
@@ -20,16 +23,17 @@ func newRouteRecorder(router chi.Router) *routeRecorder {
 	records := []routeRecord{}
 	return &routeRecorder{Router: router, records: &records}
 }
-func (r *routeRecorder) register(method, pattern string) {
+func (r *routeRecorder) register(method, pattern string, subtree ...bool) {
 	full := joinRoute(r.prefix, pattern)
-	*r.records = append(*r.records, routeRecord{method: strings.ToUpper(method), pattern: normalizeRoutePattern(full)})
+	childPaths := len(subtree) > 0 && subtree[0]
+	*r.records = append(*r.records, routeRecord{method: strings.ToUpper(method), pattern: normalizeRoutePattern(full), subtree: childPaths})
 }
 func (r *routeRecorder) With(middlewares ...func(http.Handler) http.Handler) chi.Router {
 	return &routeRecorder{Router: r.Router.With(middlewares...), records: r.records, prefix: r.prefix}
 }
 func (r *routeRecorder) Group(fn func(chi.Router)) chi.Router {
 	var child chi.Router
-	child = r.Router.Group(func(inner chi.Router) {
+	r.Router.Group(func(inner chi.Router) {
 		wrapped := &routeRecorder{Router: inner, records: r.records, prefix: r.prefix}
 		fn(wrapped)
 		child = wrapped
@@ -41,7 +45,7 @@ func (r *routeRecorder) Group(fn func(chi.Router)) chi.Router {
 }
 func (r *routeRecorder) Route(pattern string, fn func(chi.Router)) chi.Router {
 	var child chi.Router
-	child = r.Router.Route(pattern, func(inner chi.Router) {
+	r.Router.Route(pattern, func(inner chi.Router) {
 		wrapped := &routeRecorder{Router: inner, records: r.records, prefix: joinRoute(r.prefix, pattern)}
 		fn(wrapped)
 		child = wrapped
@@ -78,33 +82,39 @@ func (r *routeRecorder) Put(p string, h http.HandlerFunc)     { r.MethodFunc("PU
 func (r *routeRecorder) Query(p string, h http.HandlerFunc)   { r.MethodFunc("QUERY", p, h) }
 func (r *routeRecorder) Trace(p string, h http.HandlerFunc)   { r.MethodFunc("TRACE", p, h) }
 func (r *routeRecorder) Mount(pattern string, h http.Handler) {
-	r.register("*", strings.TrimSuffix(pattern, "/*"))
+	r.register("*", strings.TrimSuffix(pattern, "/*"), true)
 	r.Router.Mount(pattern, h)
 }
 
 func (r *routeRecorder) validate() error {
-	seen := map[string]routeRecord{}
-	for _, item := range *r.records {
+	for i, item := range *r.records {
 		if !strings.HasPrefix(item.pattern, "/") || strings.ContainsAny(item.pattern, "?#\\\r\n") {
 			return fmt.Errorf("invalid route pattern %q", item.pattern)
 		}
 		if _, err := regexp.Compile(item.pattern); err != nil {
 			return fmt.Errorf("invalid route pattern %q: %w", item.pattern, err)
 		}
-		key := item.pattern + "\x00" + item.method
-		if item.method == "*" {
-			for prev := range seen {
-				if strings.HasPrefix(prev, item.pattern+"\x00") || strings.HasPrefix(item.pattern+"\x00", strings.Split(prev, "\x00")[0]+"\x00") {
-					return fmt.Errorf("route %q conflicts with another registration", item.pattern)
-				}
+		for _, previous := range (*r.records)[:i] {
+			if routesOverlap(item, previous) && (item.method == "*" || previous.method == "*" || item.method == previous.method) {
+				return fmt.Errorf("route %s %s conflicts with %s %s", item.method, item.pattern, previous.method, previous.pattern)
 			}
 		}
-		if previous, ok := seen[key]; ok {
-			return fmt.Errorf("duplicate route %s %s (also %s)", item.method, item.pattern, previous.pattern)
-		}
-		seen[key] = item
 	}
 	return nil
+}
+
+func routesOverlap(a, b routeRecord) bool {
+	if a.pattern == b.pattern {
+		return true
+	}
+	within := func(parent, child string) bool {
+		if parent == "/" {
+			return strings.HasPrefix(child, "/")
+		}
+		parent = strings.TrimSuffix(parent, "/")
+		return parent != "" && strings.HasPrefix(child, parent+"/")
+	}
+	return a.subtree && within(a.pattern, b.pattern) || b.subtree && within(b.pattern, a.pattern)
 }
 
 func normalizeRoutePattern(value string) string {

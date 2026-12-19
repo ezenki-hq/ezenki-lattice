@@ -48,6 +48,9 @@ func (Reports) DashboardWidgets() []dashboard.Widget {
 }
 func (Reports) RegisterRoutes(r chi.Router, c *dashboard.ComponentContext) error {
 	r.Use(c.RequirePermissions("third-party.reports.read"))
+	if _, err := c.AssetURL("reports/app.css"); err != nil {
+		return err
+	}
 	detailURL, err := c.URL("nested/detail")
 	if err != nil {
 		return err
@@ -68,6 +71,9 @@ func (Tools) DashboardResources() dashboard.Resources {
 }
 func (Tools) RegisterRoutes(r chi.Router, c *dashboard.ComponentContext) error {
 	r.Use(c.RequirePermissions("third-party.tools.read"))
+	if _, err := c.AssetURL("tools/app.css"); err != nil {
+		return err
+	}
 	checkURL, err := c.URL("nested/check")
 	if err != nil {
 		return err
@@ -77,7 +83,7 @@ func (Tools) RegisterRoutes(r chi.Router, c *dashboard.ComponentContext) error {
 			Text, URL string
 			Dropdown  dashboard.DropdownView
 		}{Text: "Demo only · tools status", URL: checkURL, Dropdown: dashboard.DropdownView{Label: "Example actions", Items: []dashboard.DropdownItem{{Label: "Nested check", URL: checkURL}}}}
-		if err := c.Render(w, r, dashboard.Page{Template: "tools/templates/index.gohtml", Title: "Example tools", NavigationID: "home", Data: data}); err != nil {
+		if err := c.Render(w, r, dashboard.Page{Template: "tools/templates/index.gohtml", Title: "Example tools", NavigationID: "home", Breadcrumbs: []dashboard.Breadcrumb{{Label: "Example tools"}}, Data: data}); err != nil {
 			c.Error(w, r, http.StatusInternalServerError, "Unable to render example tools")
 		}
 	})
@@ -87,7 +93,7 @@ func (Tools) RegisterRoutes(r chi.Router, c *dashboard.ComponentContext) error {
 
 func render(c *dashboard.ComponentContext, tmpl, title, text, link string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if err := c.Render(w, r, dashboard.Page{Template: tmpl, Title: title, NavigationID: "home", Data: struct{ Text, URL string }{text, link}}); err != nil {
+		if err := c.Render(w, r, dashboard.Page{Template: tmpl, Title: title, NavigationID: "home", Breadcrumbs: []dashboard.Breadcrumb{{Label: title}}, Data: struct{ Text, URL string }{text, link}}); err != nil {
 			c.Error(w, r, http.StatusInternalServerError, "Unable to render example page")
 		}
 	}

@@ -27,6 +27,20 @@ async function noExternalOrConsoleErrors(page, allowedOrigin = 'http://127.0.0.1
 test('direct links, HTMX history, search, account and role management, responsive UI', async ({ page }) => {
   const failures = await noExternalOrConsoleErrors(page);
   await signIn(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const profileNavigation = page.locator('#dashboard-navigation').getByRole('link', { name: 'My profile', exact: true });
+  await profileNavigation.click({ timeout: 3000 });
+  await expect(page.getByRole('heading', { name: 'My profile' })).toBeVisible();
+  await page.goto(`${base}/overview`);
+  const overviewScripts = await page.locator('head script[src]').evaluateAll(nodes => nodes.map(n => n.getAttribute('src')));
+  const overviewStyles = await page.locator('head link[rel=stylesheet]').evaluateAll(nodes => nodes.map(n => n.getAttribute('href')));
+  expect(overviewScripts).toContain(`${base}/assets/components/example-tools/tools/app.js`);
+  expect(overviewStyles).toContain(`${base}/assets/components/example-reports/reports/app.css`);
+  await page.getByRole('link', { name: 'Tools' }).first().click();
+  await page.getByRole('button', { name: 'Open example dialog' }).click();
+  await expect(page.getByRole('dialog', { name: 'Example dialog' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dashboard-breadcrumbs')).toContainText('Example tools');
   await page.goto(`${base}/components/example-reports/nested/detail`);
   await expect(page.getByRole('heading', { name: 'Demo only · nested route' })).toBeVisible();
   await page.reload();
@@ -84,6 +98,7 @@ test('direct links, HTMX history, search, account and role management, responsiv
   await page.getByLabel('Confirm password').fill('different password');
   await page.getByRole('button', { name: 'Create administrator' }).click();
   await expect(page.getByText('The passwords do not match.')).toBeVisible();
+  await expect(page.locator('#dashboard-workspace')).toHaveCount(1);
   await page.getByLabel('Password', { exact: true }).fill('correct horse battery staple');
   await page.getByLabel('Confirm password').fill('correct horse battery staple');
   await page.getByRole('button', { name: 'Create administrator' }).click();
@@ -121,6 +136,13 @@ test('direct links, HTMX history, search, account and role management, responsiv
   await page.getByLabel('Confirm new password').fill('updated browser password');
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByRole('heading', { name: 'My profile' })).toBeVisible();
+  await page.goto(`${base}/components/admins/accounts`);
+  await page.getByRole('link', { name: 'Example Administrator', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Delete account' }).click();
+  await page.getByRole('button', { name: 'Delete administrator' }).click();
+  await expect(page.getByRole('heading', { name: 'Administrator cannot be changed' })).toBeVisible();
+  await expect(page.getByText(/last active Super Admin cannot be deactivated/)).toBeVisible();
+  await expect(page.locator('#dashboard-workspace')).toHaveCount(1);
   await mkdir(screenshots, { recursive: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${base}/overview`);
@@ -140,6 +162,17 @@ test('direct links, HTMX history, search, account and role management, responsiv
   const unlabeled = await page.locator('button').evaluateAll(nodes => nodes.filter(n => !n.textContent.trim() && !n.getAttribute('aria-label')).length);
   expect(unlabeled).toBe(0);
   expect(failures).toEqual([]);
+});
+
+test('history cache misses reload and redirect expired administrators to login', async ({ page }) => {
+  await noExternalOrConsoleErrors(page);
+  await signIn(page);
+  await page.getByRole('link', { name: 'Administrators' }).click();
+  await page.getByRole('link', { name: 'Roles', exact: true }).click();
+  await page.context().clearCookies();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/ops\/lattice\/login(?:\?.*)?$/);
+  await expect(page.getByRole('heading', { name: /sign in to/i })).toBeVisible();
 });
 
 test('native login, navigation and search work with JavaScript disabled', async ({ browser }) => {

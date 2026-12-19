@@ -368,6 +368,20 @@ func TestAuthenticationRechecksAccountAndDistinguishesAdminOutage(t *testing.T) 
 	if outage.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("Admin outage status=%d", outage.StatusCode)
 	}
+	hxOutageRequest, err := http.NewRequest(http.MethodGet, server.URL+"/admin/overview", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hxOutageRequest.Header.Set("HX-Request", "true")
+	hxOutage, err := client.Do(hxOutageRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hxBody, _ := io.ReadAll(hxOutage.Body)
+	hxOutage.Body.Close()
+	if hxOutage.StatusCode != http.StatusServiceUnavailable || strings.Count(string(hxBody), `id="dashboard-workspace"`) != 1 {
+		t.Fatalf("HTMX outage must preserve its workspace target: status=%d body=%s", hxOutage.StatusCode, hxBody)
+	}
 	for _, cookie := range outage.Cookies() {
 		if strings.HasSuffix(cookie.Name, "_auth") && cookie.MaxAge < 0 {
 			t.Fatal("Admin outage cleared valid auth cookie")

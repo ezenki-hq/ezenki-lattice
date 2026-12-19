@@ -34,7 +34,7 @@ func TestConfigRejectsUnsafePaths(t *testing.T) {
 			}
 		})
 	}
-	for _, value := range []string{"/components/admins", "//evil.test", "https://evil.test", "../login", "components/%2e%2e/login", "components/admins#fragment"} {
+	for _, value := range []string{"/components/admins", "//evil.test", "https://evil.test", "../login", "components/%2e%2e/login", "components/admins#fragment", "login?return=overview", "logout?next=overview", "assets/dashboard/dashboard.css?return=overview"} {
 		t.Run("landing "+value, func(t *testing.T) {
 			if _, err := normalizeConfig(Config{DefaultLandingPage: value, CSRFKey: make([]byte, 32)}); err == nil {
 				t.Fatalf("accepted unsafe landing path %q", value)

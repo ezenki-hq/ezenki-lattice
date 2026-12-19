@@ -16,14 +16,15 @@ type WidgetView struct {
 
 func overviewWidgets(ctx context.Context, components []registeredComponent, allowed permissionCheck) ([]WidgetView, error) {
 	views := make([]WidgetView, 0)
-	seen := map[string]string{}
+	seen := map[string]struct{}{}
 	for _, component := range components {
 		id := component.component.ID()
 		for _, widget := range component.widgets {
-			if previous, ok := seen[widget.ID]; ok {
-				return nil, fmt.Errorf("duplicate overview widget ID %q from %s and %s", widget.ID, previous, id)
+			key := id + "\x00" + widget.ID
+			if _, ok := seen[key]; ok {
+				return nil, fmt.Errorf("duplicate overview widget ID %q from component %s", widget.ID, id)
 			}
-			seen[widget.ID] = id
+			seen[key] = struct{}{}
 			if len(widget.RequiredPermissions) > 0 {
 				if allowed == nil {
 					continue

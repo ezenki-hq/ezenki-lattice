@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"html/template"
 	"testing"
 	"testing/fstest"
 )
@@ -22,16 +23,24 @@ func TestOverviewWidgetsAndFallback(t *testing.T) {
 	if err != nil || len(views) != 2 || views[0].ID != "first" || calls != 1 {
 		t.Fatalf("views=%#v calls=%d err=%v", views, calls, err)
 	}
-	// Widgets hidden by permission are not invoked; duplicate IDs are rejected globally.
+	// Widgets hidden by permission are not invoked.
 	hiddenCalls := 0
 	hidden := []registeredComponent{{provider: "p", component: &testComponent{id: "hidden"}, widgets: []Widget{{ID: "secret", Label: "Secret", RequiredPermissions: []string{"secret"}, Load: func(context.Context) (WidgetContent, error) { hiddenCalls++; return WidgetContent{}, nil }}}}}
 	hiddenViews, err := overviewWidgets(context.Background(), hidden, func(string, []string) (bool, error) { return false, nil })
 	if err != nil || len(hiddenViews) != 0 || hiddenCalls != 0 {
 		t.Fatalf("hidden widget loaded: %#v calls=%d err=%v", hiddenViews, hiddenCalls, err)
 	}
-	duplicate := []registeredComponent{{provider: "p", component: &testComponent{id: "one"}, widgets: []Widget{{ID: "same", Label: "One", Load: func(context.Context) (WidgetContent, error) { return WidgetContent{}, nil }}}}, {provider: "q", component: &testComponent{id: "two"}, widgets: []Widget{{ID: "same", Label: "Two", Load: func(context.Context) (WidgetContent, error) { return WidgetContent{}, nil }}}}}
-	if _, err := overviewWidgets(context.Background(), duplicate, nil); err == nil {
-		t.Fatal("duplicate widget IDs accepted")
+	templatesFor := func(id, body string) *template.Template {
+		tmpl, err := prepareResources(id, Resources{Templates: fstest.MapFS{"widget.gohtml": {Data: []byte(`{{define "widget"}}` + body + `{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tmpl
+	}
+	localIDs := []registeredComponent{{provider: "p", component: &testComponent{id: "one"}, templates: templatesFor("one", "one"), widgets: []Widget{{ID: "summary", Label: "One", Load: func(context.Context) (WidgetContent, error) { return WidgetContent{Template: "widget"}, nil }}}}, {provider: "q", component: &testComponent{id: "two"}, templates: templatesFor("two", "two"), widgets: []Widget{{ID: "summary", Label: "Two", Load: func(context.Context) (WidgetContent, error) { return WidgetContent{Template: "widget"}, nil }}}}}
+	views, err = overviewWidgets(context.Background(), localIDs, nil)
+	if err != nil || len(views) != 2 || views[0].ID != "summary" || views[1].ID != "summary" {
+		t.Fatalf("component-local widget IDs should coexist: views=%#v err=%v", views, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

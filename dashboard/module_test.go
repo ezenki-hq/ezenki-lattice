@@ -57,6 +57,13 @@ func (componentModule) Run(ctx context.Context, _ *core.ModuleManager, _ string)
 	return nil
 }
 
+type widgetTestComponent struct {
+	*testComponent
+	widgets []Widget
+}
+
+func (c *widgetTestComponent) DashboardWidgets() []Widget { return c.widgets }
+
 type testComponent struct {
 	id              string
 	nav             []NavigationEntry
@@ -212,6 +219,32 @@ func TestSetupRejectsConflictingRoutesAndInvalidNavigation(t *testing.T) {
 			r.Get("/{id}", func(http.ResponseWriter, *http.Request) {})
 			r.Get("/{name}", func(http.ResponseWriter, *http.Request) {})
 		}}},
+		{name: "duplicate route through returned group", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			group := r.Group(func(chi.Router) {})
+			group.Get("/{id}", func(http.ResponseWriter, *http.Request) {})
+			group.Get("/{name}", func(http.ResponseWriter, *http.Request) {})
+		}}},
+		{name: "duplicate route through returned route", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			nested := r.Route("/nested", func(chi.Router) {})
+			nested.Get("/{id}", func(http.ResponseWriter, *http.Request) {})
+			nested.Get("/{name}", func(http.ResponseWriter, *http.Request) {})
+		}}},
+		{name: "Handle before method route", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			r.Handle("/items", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+			r.Get("/items", func(http.ResponseWriter, *http.Request) {})
+		}}},
+		{name: "Handle after method route", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			r.Get("/items", func(http.ResponseWriter, *http.Request) {})
+			r.Handle("/items", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		}}},
+		{name: "mounted subtree overlaps child", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			r.Mount("/nested", http.NotFoundHandler())
+			r.Get("/nested/items", func(http.ResponseWriter, *http.Request) {})
+		}}},
+		{name: "root mount overlaps child", component: &testComponent{id: "reports", register: func(r chi.Router) {
+			r.Mount("/", http.NotFoundHandler())
+			r.Get("/items", func(http.ResponseWriter, *http.Request) {})
+		}}},
 		{name: "navigation missing", component: &testComponent{id: "reports", nav: []NavigationEntry{{ID: "home", Label: "Home", Path: "missing"}}}},
 		{name: "duplicate nav", component: &testComponent{id: "reports", nav: []NavigationEntry{{ID: "home", Label: "Home"}, {ID: "home", Label: "Again"}}}},
 	} {
@@ -225,6 +258,43 @@ func TestSetupRejectsConflictingRoutesAndInvalidNavigation(t *testing.T) {
 				t.Fatal("invalid route or navigation accepted")
 			}
 		})
+	}
+}
+
+func TestSetupAllowsMethodSpecificRoutesOnSamePath(t *testing.T) {
+	component := &testComponent{id: "reports", register: func(r chi.Router) {
+		r.Get("/items", func(http.ResponseWriter, *http.Request) {})
+		r.Post("/items", func(http.ResponseWriter, *http.Request) {})
+	}}
+	m, err := New(Config{CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
+		t.Fatalf("method-specific routes should coexist: %v", err)
+	}
+}
+
+func TestSetupScopesWidgetIDsToTheirComponent(t *testing.T) {
+	loader := func(context.Context) (WidgetContent, error) { return WidgetContent{}, nil }
+	components := []Component{
+		&widgetTestComponent{testComponent: &testComponent{id: "first"}, widgets: []Widget{{ID: "summary", Label: "First", Load: loader}}},
+		&widgetTestComponent{testComponent: &testComponent{id: "second"}, widgets: []Widget{{ID: "summary", Label: "Second", Load: loader}}},
+	}
+	m, err := New(Config{CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: components})); err != nil {
+		t.Fatalf("component-local widget IDs must coexist: %v", err)
+	}
+	invalid, err := New(Config{CSRFKey: make([]byte, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	duplicate := &widgetTestComponent{testComponent: &testComponent{id: "duplicate"}, widgets: []Widget{{ID: "same", Label: "First", Load: loader}, {ID: "same", Label: "Second", Load: loader}}}
+	if err := runModuleSetup(dashboardModules(invalid, stubAdmin{}, componentModule{components: []Component{duplicate}})); err == nil {
+		t.Fatal("duplicate widget IDs within one component were accepted")
 	}
 }
 
@@ -243,7 +313,7 @@ func TestRegisterRoutesBeforeSetupIsUnavailable(t *testing.T) {
 }
 
 func TestSharedOverviewAndEmbeddedAssetRoutes(t *testing.T) {
-	resources := Resources{Templates: fstest.MapFS{"page.gohtml": {Data: []byte(`{{define "page"}}<article><h1>{{.Title}}</h1><p>reports content</p></article>{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}}
+	resources := Resources{Templates: fstest.MapFS{"page.gohtml": {Data: []byte(`{{define "page"}}<article><h1>{{.Title}}</h1><p>reports content</p></article>{{end}}`)}}, TemplatePatterns: []string{"*.gohtml"}, Assets: fstest.MapFS{"app.css": {Data: []byte(".reports{}")}, "app.js": {Data: []byte("window.reports=true")}}, Stylesheets: []string{"app.css"}, Scripts: []string{"app.js"}}
 	component := &testComponent{id: "reports", resources: &resources, nav: []NavigationEntry{{ID: "home", Label: "Reports", Icon: "chart"}}, registerContext: func(r chi.Router, c *ComponentContext) {
 		r.Get("/", func(w http.ResponseWriter, req *http.Request) {
 			if err := c.Render(w, req, Page{Template: "page", Title: "Reports", NavigationID: "home"}); err != nil {
@@ -278,6 +348,13 @@ func TestSharedOverviewAndEmbeddedAssetRoutes(t *testing.T) {
 		}
 		if tc.contains != "" && !strings.Contains(rec.Body.String(), tc.contains) {
 			t.Errorf("%s lacks %q", tc.path, tc.contains)
+		}
+		if tc.path == "/nested/admin/overview" {
+			for _, asset := range []string{"/nested/admin/assets/components/reports/app.css", "/nested/admin/assets/components/reports/app.js"} {
+				if strings.Count(rec.Body.String(), asset) != 1 {
+					t.Errorf("overview omitted component resource %s: %s", asset, rec.Body.String())
+				}
+			}
 		}
 	}
 }

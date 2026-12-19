@@ -43,6 +43,10 @@ func assetHandler(prefix string, files fs.FS, entries []string) (http.Handler, e
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
+		if files == nil {
+			http.NotFound(w, r)
+			return
+		}
 		name := strings.TrimPrefix(r.URL.Path, prefix)
 		if name == r.URL.Path || !fs.ValidPath(name) || name == "." {
 			http.NotFound(w, r)

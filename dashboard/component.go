@@ -2,7 +2,10 @@ package dashboard
 
 import (
 	"context"
+	"fmt"
 	"html/template"
+	"io/fs"
+	"strings"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
 	"github.com/go-chi/chi/v5"
@@ -66,6 +69,26 @@ func (c *ComponentContext) ID() string { return c.componentID }
 
 // BasePath returns the configured dashboard mount path.
 func (c *ComponentContext) BasePath() string { return c.basePath }
+
+// AssetURL returns the namespaced URL of a regular asset owned by this component.
+func (c *ComponentContext) AssetURL(name string) (string, error) {
+	if !fs.ValidPath(name) || name == "." {
+		return "", fmt.Errorf("invalid component asset path %q", name)
+	}
+	for _, part := range strings.Split(name, "/") {
+		if strings.HasPrefix(part, ".") {
+			return "", fmt.Errorf("invalid component asset path %q", name)
+		}
+	}
+	if c.resources.Assets == nil {
+		return "", fmt.Errorf("component %q has no asset filesystem", c.componentID)
+	}
+	info, err := fs.Stat(c.resources.Assets, name)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", fmt.Errorf("component asset %q is unavailable", name)
+	}
+	return assetURL(c.basePath, c.componentID, name), nil
+}
 
 // URL returns a component-relative URL beneath this component's namespace.
 func (c *ComponentContext) URL(relative string) (string, error) {

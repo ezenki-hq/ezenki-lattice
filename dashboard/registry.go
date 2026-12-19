@@ -67,10 +67,10 @@ func discoverComponents(manager *core.ModuleManager, config Config, adminProvide
 				if widget.ID == "" || strings.TrimSpace(widget.Label) == "" || widget.Load == nil {
 					return nil, fmt.Errorf("component provider %q component %q returned an invalid widget", key, id)
 				}
-				if previous, ok := seenWidgetIDs[widget.ID]; ok {
+				if previous, ok := seenWidgetIDs[id+"\x00"+widget.ID]; ok {
 					return nil, fmt.Errorf("duplicate dashboard widget ID %q from components %q and %q", widget.ID, previous, id)
 				}
-				seenWidgetIDs[widget.ID] = id
+				seenWidgetIDs[id+"\x00"+widget.ID] = id
 			}
 			templates, err := prepareResources(id, resources)
 			if err != nil {

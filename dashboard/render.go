@@ -121,7 +121,7 @@ func (c *ComponentContext) Error(w http.ResponseWriter, r *http.Request, status 
 	if full {
 		_ = dashboardTemplate.ExecuteTemplate(&body, "dashboard.error-document", view)
 	} else {
-		_ = dashboardTemplate.ExecuteTemplate(&body, "dashboard.error", view)
+		_ = dashboardTemplate.ExecuteTemplate(&body, "dashboard.error-page", view)
 	}
 	mergeVary(w.Header(), "HX-Request")
 	mergeVary(w.Header(), "HX-History-Restore-Request")
