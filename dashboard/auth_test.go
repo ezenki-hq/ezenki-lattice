@@ -118,9 +118,8 @@ func dashboardClient(t *testing.T, server *httptest.Server) *http.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := server.Client()
-	client.Jar = jar
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	serverClient := server.Client()
+	client := &http.Client{Transport: serverClient.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Jar: jar}
 	return client
 }
 func requestWithOrigin(t *testing.T, client *http.Client, server, method, path string, form url.Values, csrf string) *http.Response {
@@ -283,7 +282,7 @@ func TestHTMXAuthenticationExpiryAndCSRFOrdering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(1100 * time.Millisecond)
+	time.Sleep(2200 * time.Millisecond)
 	ordinary, _ := http.NewRequest(http.MethodGet, server.URL+"/nested/admin/overview", nil)
 	ordinary.AddCookie(&http.Cookie{Name: "lattice_nested_admin_auth", Value: expired})
 	ordinaryResp, err := client.Do(ordinary)

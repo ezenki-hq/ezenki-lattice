@@ -20,6 +20,13 @@ type stubAdmin struct {
 	admin.AdminSearchProvider
 }
 
+func runModuleSetup(modules map[string]core.Module) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	modules["test-stop"] = stopAfterSetup{cancel: cancel}
+	return core.RunLattice(ctx, modules)
+}
+
 func (stubAdmin) ValidateToken(_ context.Context, token string) (admin.TokenClaims, error) {
 	if token != "valid" {
 		return admin.TokenClaims{}, admin.ErrInvalidToken
@@ -29,6 +36,7 @@ func (stubAdmin) ValidateToken(_ context.Context, token string) (admin.TokenClai
 func (stubAdmin) GetAdmin(context.Context, string) (admin.Admin, error) {
 	return admin.Admin{ID: "test-admin", Name: "Test Admin", Email: "test@example.com", Active: true}, nil
 }
+func (stubAdmin) HasPermission(context.Context, string, string) (bool, error) { return true, nil }
 func (stubAdmin) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
@@ -94,9 +102,7 @@ func TestSetupDiscoversMultipleComponents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
-	defer cancel()
-	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{first, second}})); err != nil {
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{first, second}})); err != nil {
 		t.Fatal(err)
 	}
 	if called != 2 {
@@ -114,9 +120,7 @@ func TestDashboardRegistersPreparedRoutesOnMultipleHosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*5)
-	defer cancel()
-	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
 		t.Fatal(err)
 	}
 	if registered != 1 {
@@ -187,9 +191,7 @@ func TestSetupSelectsAdminProvider(t *testing.T) {
 			for key, value := range tc.admins {
 				modules[key] = value
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-			defer cancel()
-			err = core.RunLattice(ctx, modules)
+			err = runModuleSetup(modules)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("error=%v wantErr=%v", err, tc.wantErr)
 			}
@@ -218,9 +220,7 @@ func TestSetupRejectsConflictingRoutesAndInvalidNavigation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
-			defer cancel()
-			err = core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{tc.component}}))
+			err = runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{tc.component}}))
 			if err == nil {
 				t.Fatal("invalid route or navigation accepted")
 			}
@@ -255,9 +255,7 @@ func TestSharedOverviewAndEmbeddedAssetRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
-	defer cancel()
-	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{component}})); err != nil {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()
@@ -292,14 +290,14 @@ func TestFullDocumentsLoadNamespacedComponentAssetsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
-	defer cancel()
-	if err := core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{a, b}})); err != nil {
+	if err := runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{a, b}})); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []*testComponent{a, b} {
 		w := httptest.NewRecorder()
-		if err := c.context.Render(w, httptest.NewRequest("GET", "/", nil), Page{Template: "page"}); err != nil {
+		r := httptest.NewRequest("GET", "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), identityContextKey{}, admin.Admin{ID: "test-admin", Name: "Test Admin", Active: true}))
+		if err := c.context.Render(w, r, Page{Template: "page"}); err != nil {
 			t.Fatal(err)
 		}
 		for _, asset := range []string{a.context.componentStyles[0], a.context.componentStyles[1], a.context.componentScripts[0], a.context.componentScripts[1]} {
@@ -318,9 +316,7 @@ func TestSetupRequiresRegisteredLandingRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Millisecond)
-	defer cancel()
-	err = core.RunLattice(ctx, dashboardModules(m, stubAdmin{}, componentModule{components: []Component{&testComponent{id: "reports", register: func(r chi.Router) { r.Get("/ok", func(http.ResponseWriter, *http.Request) {}) }}}}))
+	err = runModuleSetup(dashboardModules(m, stubAdmin{}, componentModule{components: []Component{&testComponent{id: "reports", register: func(r chi.Router) { r.Get("/ok", func(http.ResponseWriter, *http.Request) {}) }}}}))
 	if err == nil {
 		t.Fatal("unregistered landing route accepted")
 	}

@@ -102,6 +102,33 @@ func discoverComponents(manager *core.ModuleManager, config Config, adminProvide
 			result = append(result, registeredComponent{provider: key, component: component, navigation: navigation, resources: resources, widgets: widgets, router: router, templates: templates, context: ctx})
 		}
 	}
+	// The administrator UI is a first-party component and follows the same
+	// discovery, route recording, template isolation, and namespace rules.
+	builtin := newAdministration(adminProvider, search)
+	navigation := cloneNavigation(builtin.Navigation())
+	if err := validateNavigation(builtin.ID(), navigation); err != nil {
+		return nil, fmt.Errorf("built-in administrators component: %w", err)
+	}
+	resources := cloneResources(builtin.(ResourceProvider).DashboardResources())
+	templates, err := prepareResources(builtin.ID(), resources)
+	if err != nil {
+		return nil, fmt.Errorf("built-in administrators resources: %w", err)
+	}
+	ctx := &ComponentContext{componentID: builtin.ID(), basePath: config.BasePath, admin: adminProvider, search: search, resources: resources, templates: templates, applicationName: config.ApplicationName}
+	router := chi.NewRouter()
+	recorder := newRouteRecorder(router)
+	if err := builtin.RegisterRoutes(recorder, ctx); err != nil {
+		return nil, fmt.Errorf("built-in administrators route registration: %w", err)
+	}
+	if err := recorder.validate(); err != nil {
+		return nil, fmt.Errorf("built-in administrators routes: %w", err)
+	}
+	for _, entry := range navigation {
+		if !routeMatches(router, "GET", "/"+entry.Path) {
+			return nil, fmt.Errorf("built-in navigation entry %q does not match a registered GET route", entry.ID)
+		}
+	}
+	result = append(result, registeredComponent{provider: "dashboard", component: builtin, navigation: navigation, resources: resources, router: router, templates: templates, context: ctx})
 	return result, nil
 }
 
