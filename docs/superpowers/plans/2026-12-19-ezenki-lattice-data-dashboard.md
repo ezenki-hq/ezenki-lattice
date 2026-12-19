@@ -131,7 +131,7 @@ func New(Config) (Module, error)
 
 The module owns a stable private `component` returned before Setup and a selected `data.Module` published by Setup. New creates its standard-library AEAD key (Task 5 supplies token encoding); absent secret uses secure randomness. Config validates a nonblank safe permission namespace and snapshots the key. Setup requires its registration key to equal the namespace, selects Data by key or unique provider, and requires exactly one registered dashboard.Module, failing ambiguous portal dependencies rather than duplicating the component.
 
-- [ ] **Write failing tests** `TestModuleConfiguration`, `TestComponentBeforeSetup`, `TestOptionalModuleIntegration`. Assert stable component ID `data`, navigation label/title/subtitle, four namespace-prefixed permission definitions before Setup, missing/ambiguous/wrong-key failures, custom namespace success, a real protected route under `/ops/lattice/components/data/`, no HTTPRouteProvider assertion, and absent-module startup without explorer navigation/routes. Test registration before module Setup using a capturing test dashboard provider; invoke captured handlers after all Setup has finished. Use real Core/Admin/Data/Dashboard in end-to-end fixtures, migrated temporary SQLite with foreign keys on, cookie jar/TLS, real CSRF and existing role grants.
+- [x] **Write failing tests** `TestModuleConfiguration`, `TestComponentBeforeSetup`, `TestOptionalModuleIntegration`. Assert stable component ID `data`, navigation label/title/subtitle, four namespace-prefixed permission definitions before Setup, missing/ambiguous/wrong-key failures, custom namespace success, a real protected route under `/ops/lattice/components/data/`, no HTTPRouteProvider assertion, and absent-module startup without explorer navigation/routes. Test registration before module Setup using a capturing test dashboard provider; invoke captured handlers after all Setup has finished. Use real Core/Admin/Data/Dashboard in end-to-end fixtures, migrated temporary SQLite with foreign keys on, cookie jar/TLS, real CSRF and existing role grants.
 
 ```go
 // TestComponentBeforeSetup: call twice before Setup, using the same New result.
@@ -141,10 +141,10 @@ if len(first) != 1 || first[0] != second[0] || first[0].ID() != "data" {
 }
 ```
 
-- [ ] **Run:** new module tests must fail before module implementation. Create go.mod only as required to run its first tests, with local replacements for Core/Data/Admin/Dashboard/HTTP/Event. Reuse checked-in dependency versions: GORM 1.31.2, SQLite 1.6.0, Chi 5.5.0; no root go.work or change to existing dependency direction.
-- [ ] **Implement** module lifecycle/component, minimal safe index template and embedding. Register GET `/` behind `<namespace>.read`; handlers capture module state without reading Data during route registration. Run waits for context cancellation. Use existing ComponentContext.Render/RequirePermissions. Metadata/renderer discovery is added in Task 4, substantive handlers in Task 8, and assets in Task 9; no empty distribution placeholders.
-- [ ] **Verify:** new module `go test ./...` and `go vet ./...` pass; existing Dashboard suite passes with the module omitted.
-- [ ] **Commit:** `feat(data-dashboard): register optional authenticated explorer component`.
+- [x] **Run:** new module tests must fail before module implementation. Create go.mod only as required to run its first tests, with local replacements for Core/Data/Admin/Dashboard/HTTP/Event. Reuse checked-in dependency versions: GORM 1.31.2, SQLite 1.6.0, Chi 5.5.0; no root go.work or change to existing dependency direction.
+- [x] **Implement** module lifecycle/component, minimal safe index template and embedding. Register GET `/` behind `<namespace>.read`; handlers capture module state without reading Data during route registration. Run waits for context cancellation. Use existing ComponentContext.Render/RequirePermissions. Metadata/renderer discovery is added in Task 4, substantive handlers in Task 8, and assets in Task 9; no empty distribution placeholders.
+- [x] **Verify:** new module `go test ./...` and `go vet ./...` pass; existing Dashboard suite passes with the module omitted.
+- [x] **Commit:** `feat(data-dashboard): register optional authenticated explorer component`.
 
 ### Task 4: Compile effective metadata and enforce the presentation boundary
 
