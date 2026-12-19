@@ -11,7 +11,7 @@
 - [x] 2. Exclude all six Admin-owned models — `4425bd6`.
 - [x] 3. Optional authenticated portal component and module lifecycle — `e8a0d55`.
 - [x] 4. Model metadata, alias-safe policy, renderer discovery and sensitive presentation boundary — current task commit.
-- [ ] 5. Opaque typed record keys and bounded server-side queries.
+- [x] 5. Opaque typed record keys and bounded server-side queries — current task commit.
 - [ ] 6. Field conversion, defaults/null handling and typed CRUD.
 - [ ] 7. Relationship discovery, selectors and transactional association policy.
 - [ ] 8. Authenticated URL state, handlers and operation enforcement.
@@ -24,7 +24,8 @@
 - Task 2: Admin tests, race tests and vet passed.
 - Task 3: Data Dashboard tests and vet passed; existing Dashboard tests passed.
 - Task 4: `/usr/local/go/bin/go test ./... -run 'Test(Metadata|Policy|SensitiveProjection|Renderer)'`, `/usr/local/go/bin/go test -race ./...`, and `/usr/local/go/bin/go vet ./...` passed in `data-dashboard/`.
+- Task 5: `/usr/local/go/bin/go test ./... -run 'Test(RecordKeys|RecordQueries|Query)'`, full module tests, race tests and vet passed. Coverage includes complete composite keys, valuer key round trips, model-bound tokens, masked PK tokens, literal LIKE escaping, typed/null filters, sensitive field rejection/omission, page clamping and database LIMIT.
 
 ## Next action
 
-Start Task 5 by writing failing tests for typed complete key tuples, malformed/wrong-model tokens, and server-side pagination, literal search, filters, and sort validation. Then implement AES-GCM tokens and typed GORM query builders.
+Start Task 6 by writing failing tests for generated forms, omission/default/null distinctions, explicit zero updates, hooks, schema permissions, and safe constraint errors. Then implement typed CRUD and safe error mapping.

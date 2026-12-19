@@ -28,6 +28,7 @@ type module struct {
 	mu        sync.RWMutex
 	store     data.Module
 	renderers map[string]FieldRenderer
+	keys      *keyCodec
 }
 
 // New validates configuration and creates a module with stable component identity.
@@ -36,7 +37,11 @@ func New(config Config) (Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &module{config: config}
+	keys, err := newKeyCodec(config.RecordKeySecret)
+	if err != nil {
+		return nil, err
+	}
+	m := &module{config: config, keys: keys}
 	m.component = &component{namespace: config.PermissionNamespace, owner: m}
 	return m, nil
 }

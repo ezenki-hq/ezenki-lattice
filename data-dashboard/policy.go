@@ -84,12 +84,36 @@ func buildPolicies(definitions map[string]*data.ModelDefinition, renderers map[s
 			}
 		}
 		if p.Meta.DefaultSort != nil {
-			for _, sortField := range p.DefaultSort {
-				if p.ByName[sortField.Field] != nil && p.ByName[sortField.Field].Info.Sensitive {
+			for _, sortField := range p.Meta.DefaultSort {
+				if f := p.ByName[sortField.Field]; f != nil && f.Info.Sensitive {
 					p.ConfigError = fmt.Errorf("sort field is sensitive")
 				}
 			}
 		}
+		filteredSort := p.DefaultSort[:0]
+		seenSort := map[string]bool{}
+		for _, sortField := range p.DefaultSort {
+			if f := p.ByName[sortField.Field]; f != nil && !f.Info.Sensitive && !seenSort[sortField.Field] {
+				filteredSort = append(filteredSort, sortField)
+				seenSort[sortField.Field] = true
+			}
+		}
+		p.DefaultSort = filteredSort
+		for _, schemaField := range p.Definition.Schema().PrimaryFields {
+			if f := p.ByName[schemaField.Name]; f != nil && !f.Info.Sensitive && !seenSort[f.Info.Name] && sortableField(f) {
+				p.DefaultSort = append(p.DefaultSort, SortField{Field: f.Info.Name})
+				seenSort[f.Info.Name] = true
+			}
+		}
+		if len(p.DefaultSort) == 0 {
+			for _, f := range p.Fields {
+				if !f.Info.Sensitive && sortableField(f) {
+					p.DefaultSort = append(p.DefaultSort, SortField{Field: f.Info.Name})
+					break
+				}
+			}
+		}
+		p.StableOrdering = len(p.DefaultSort) > 0
 		filtered := p.SearchableFields[:0]
 		for _, name := range p.SearchableFields {
 			if f := p.ByName[name]; f != nil && !f.Info.Sensitive {
@@ -99,6 +123,18 @@ func buildPolicies(definitions map[string]*data.ModelDefinition, renderers map[s
 		p.SearchableFields = filtered
 
 		if p.ConfigError != nil {
+			p.Excluded = true
+		}
+	}
+	invalidTables := map[string]bool{}
+	for _, p := range policies {
+		if p.ConfigError != nil {
+			invalidTables[p.Definition.Schema().Table] = true
+		}
+	}
+	for _, p := range policies {
+		if invalidTables[p.Definition.Schema().Table] {
+			p.ConfigError = fmt.Errorf("invalid dashboard metadata for table %q", p.Definition.Schema().Table)
 			p.Excluded = true
 		}
 	}
