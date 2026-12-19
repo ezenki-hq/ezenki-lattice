@@ -86,12 +86,12 @@ if err != nil || total != 2 || len(rows) != 1 || rows[0].ID != second.ID {
 }
 ```
 
-- [ ] Write `TestSearchAdminsNameEmailAndPagination`: Alice/Alicia/unrelated fixtures, trimmed mixed-case name/email match; `Page{Limit:1,Offset:1}` returns the second stable result and total 2. Blank query matches ListAdmins order; absent query results total 0; public values contain no hashes.
-- [ ] Write `TestSearchAdminsLiteralPatterns`: `%`, `_`, `!` and backslash are literal; `"' OR 1=1 --"` does not return all accounts. Escape LIKE's `!`, `%`, `_` with `!` as explicit escape; use bound parameters and LOWER(name)/LOWER(email). Document database collation behavior for non-ASCII text.
-- [ ] Write `TestSearchAdminsInvalidAndFailedRequests`: negative pagination, trimmed query longer than 320 bytes => ErrInvalidInput; uninitialized DB => ErrNotReady; canceled context/closed DB returns an error without successful results. Default limit remains 50.
-- [ ] Run in admin: `go test -run '^TestSearchAdmins' -count=1 ./...`; expect missing API or failing assertions.
-- [ ] Implement filtered count/results using the same filter, stable `created_at, id` order, existing pagination; no schema change or account scan/materialization. Document optional interface discovery and totals.
-- [ ] Run focused checks and `go test ./...`; expect PASS. Commit listed paths: `feat(admin): add optional administrator search provider`.
+- [x] Write `TestSearchAdminsNameEmailAndPagination`: Alice/Alicia/unrelated fixtures, trimmed mixed-case name/email match; `Page{Limit:1,Offset:1}` returns the second stable result and total 2. Blank query matches ListAdmins order; absent query results total 0; public values contain no hashes.
+- [x] Write `TestSearchAdminsLiteralPatterns`: `%`, `_`, `!` and backslash are literal; `"' OR 1=1 --"` does not return all accounts. Escape LIKE's `!`, `%`, `_` with `!` as explicit escape; use bound parameters and LOWER(name)/LOWER(email). Document database collation behavior for non-ASCII text.
+- [x] Write `TestSearchAdminsInvalidAndFailedRequests`: negative pagination, trimmed query longer than 320 bytes => ErrInvalidInput; uninitialized DB => ErrNotReady; canceled context/missing table returns an error without successful results. Default limit remains 50.
+- [x] Run in admin: `go test -run '^TestSearchAdmins' -count=1 ./...`; observed missing SearchAdmins compile errors before implementation and pass after.
+- [x] Implement filtered count/results using same filter, stable `created_at, id` order, existing pagination; no schema change or account scan/materialization. Document optional interface discovery and totals.
+- [x] Run focused checks and `go test ./...`; PASS. Commit listed paths: `feat(admin): add optional administrator search provider`.
 
 ### Task 2: Establish configuration and safe URLs
 

@@ -11,6 +11,13 @@ type Page struct {
 	Offset int
 	Limit  int
 }
+
+// AdminSearchProvider searches administrator names and email addresses without
+// requiring consumers to scan every page returned by AdminProvider.ListAdmins.
+type AdminSearchProvider interface {
+	SearchAdmins(context.Context, string, Page) ([]Admin, int64, error)
+}
+
 type CreateAdminInput struct{ Email, Name, Password string }
 type UpdateAdminInput struct {
 	Email, Name *string

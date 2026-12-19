@@ -28,5 +28,17 @@ compaction; this planning handoff is not implementation completion.
 
 ## Implementation status
 
-Tasks 1–10: pending. No product code, generated assets or implementation
-dependencies changed during planning.
+- Task 1: complete in current worktree; commit pending. Search API and tests are
+  implemented. RED: focused test compile failed because SearchAdmins was absent.
+  GREEN: `/usr/local/go/bin/go test -run '^TestSearchAdmins' -count=1 ./...`
+  passed after implementation; `/usr/local/go/bin/go test ./...` passed in
+  `admin/`. `gofmt -l` and `git diff --check` were clean. Literal SQL LIKE
+  metacharacters and SQL-looking input are tested. Files: admin/search.go,
+  search_test.go, provider.go, module.go, README.md, and plan checkbox.
+- Tasks 2–10: pending.
+
+## Current implementation handoff
+
+The active Luna executor is on branch `2026-12-19-ezenki-lattice-dashboard`
+in `/workspace`. It is not a separate worktree and has not been merged. Continue
+Task 1 commit/task-done, then begin Task 2. Do not redo the completed search tests.

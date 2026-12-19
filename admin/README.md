@@ -53,6 +53,17 @@ _, err = provider.GetAdmin(ctx, account.ID)
 
 Public Admin values contain ID, normalized email, name, active status, and timestamps. They never expose password hashes. List operations use `admin.Page{Offset, Limit}` with a default limit of 50. Negative values are rejected. Administrators start active. `UpdateAdmin` uses pointer fields for partial changes. `ChangePassword` checks the current password. `ResetPassword` is a trusted internal operation and does not send recovery email.
 
+The built-in Admin module also implements the optional `admin.AdminSearchProvider` interface. `SearchAdmins(ctx, query, page)` searches case-insensitive substrings of administrator names and email addresses and returns the page, the filtered total, and an error. Query text is literal, including SQL LIKE wildcard characters. Results keep the same stable creation-time/ID ordering as `ListAdmins`; blank queries return an unfiltered page. The count and page are separate database reads, so concurrent changes can affect their consistency. This optional interface does not change `AdminProvider` or `ListAdmins`, preserving existing provider implementations. A consumer that requires search should discover the interface separately:
+
+```go
+searchProviders := manager.FindModules[admin.AdminSearchProvider]()
+search, ok := searchProviders["admin"]
+if !ok {
+    return errors.New("Admin search provider is missing")
+}
+accounts, total, err := search.SearchAdmins(ctx, "operator", admin.Page{Limit: 25})
+```
+
 ## JWTs
 
 `GenerateToken(ctx, adminID, admin.TokenOptions{ExpiresIn, Payload})` requires an existing active administrator. A zero duration uses the configured default. `ValidateToken` checks the HS256 signature, issuer, required claims, issue time, and expiration, and returns `TokenClaims` with the dedicated JSON payload.

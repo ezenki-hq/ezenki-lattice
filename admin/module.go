@@ -23,6 +23,7 @@ type Module interface {
 	core.Module
 	core.SetupModule
 	AdminProvider
+	AdminSearchProvider
 }
 type module struct {
 	config          Config
