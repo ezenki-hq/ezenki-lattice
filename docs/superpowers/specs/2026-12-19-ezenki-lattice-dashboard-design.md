@@ -1,6 +1,7 @@
 # Ezenki Lattice Admin Dashboard design
 
-Status: proposed; approach selected, awaiting design approval.
+Status: approved by the user on 2026-12-19; implementation pending the plan and
+the user-controlled switch from Sol to Luna.
 
 Builder check: a fresh Go reviewer reported "nothing important left" after
 reviewing this design against the repository. No implementation has started.
@@ -41,8 +42,8 @@ would allow one combined stylesheet, but would couple independently developed
 modules to an application's frontend build and undermine the Go-only consumer
 contract. Runtime Tailwind compilation is unnecessary and excluded.
 
-The implementation decisions below are proposals grounded in the existing code,
-not additional requirements supplied by the user.
+The implementation decisions below were proposed from the existing code and
+accepted in the user's design approval.
 
 ## Existing architecture and integration
 
