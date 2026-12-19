@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ezenki Lattice · Data Explorer</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="brandmark"><span>◇</span><i></i></div><div><div class="brand-name">Ezenki Lattice</div><div class="brand-sub">Administration</div></div></div>
+    <nav aria-label="Admin portal">
+      <div class="nav-section"><div class="nav-label">Workspace</div><span class="nav-btn inactive"><span class="icon">▦</span>Overview</span></div>
+      <div class="nav-section"><div class="nav-label">Administration</div><span class="nav-btn inactive"><span class="icon">♙</span>Administrators</span></div>
+      <div class="nav-section"><div class="nav-label">Components</div><span class="nav-btn inactive"><span class="icon">▤</span>Content</span><a class="nav-btn active" href="#products" aria-current="page"><span class="icon">▱</span>Data Explorer</a><span class="nav-btn inactive"><span class="icon">⚙</span>Settings</span></div>
+    </nav>
+    <div class="sidebar-bottom"><div class="avatar">AM</div><div><strong>Alex Morgan</strong><small>Super administrator</small></div></div>
+  </aside>
+  <div id="overlay" class="overlay" hidden></div>
+  <main class="main">
+    <header class="topbar">
+      <div class="crumbs"><button id="openNav" class="icon-btn mobile-toggle" aria-label="Open navigation">☰</button><span>Administration</span><span class="chev">›</span><strong>Data Explorer</strong></div>
+      <div class="profile"><div class="avatar">AM</div><div>Alex Morgan<small>Super administrator</small></div></div>
+    </header>
+    <div class="content">
+      <div class="page-head"><div><h1>Data Explorer</h1><p>Browse and manage records in registered data models.</p></div></div>
+      <div class="explorer">
+        <aside class="panel model-panel">
+          <div class="models-head"><h2>Models</h2><span id="model-count" class="count"></span></div>
+          <label class="search model-search"><span class="search-icon"></span><input id="model-search" placeholder="Find a model…" aria-label="Find a model"></label>
+          <div id="models" class="models" aria-label="Registered models"></div>
+        </aside>
+        <section class="panel records-panel" aria-labelledby="model-title">
+          <div class="panel-head"><div><div class="model-context" id="model-context"></div><div class="heading-row"><h2 id="model-title"></h2><span id="read-only" class="tag" hidden>Read only</span></div><p id="model-desc"></p></div><button class="btn primary" id="add"><span class="plus">+</span> New record</button></div>
+          <div class="tabs" role="tablist"><button class="tab current" id="records-tab" role="tab" aria-selected="true">Records <span id="record-count" class="tab-count"></span></button><button class="tab" id="schema-tab" role="tab" aria-selected="false">Schema</button></div>
+          <div id="records-view">
+            <div class="toolbar">
+              <label class="search records-search"><span class="search-icon"></span><input id="record-search" placeholder="Search records…" aria-label="Search records"></label>
+              <button id="filter-button" class="btn"><span class="filter-icon">☷</span> Filters <span class="chev">⌄</span></button>
+              <button id="clear-filters" class="plain" hidden>Clear filters</button>
+              <div class="spacer"></div>
+              <button id="bulk-delete" class="btn danger" hidden>Delete selected (<span id="selected-count">0</span>)</button>
+            </div>
+            <div id="filter-panel" class="filter-panel" hidden><label>Field<select id="filter-field"></select></label><label>Matches<input id="filter-value" placeholder="Enter a value"></label><button class="btn primary" id="apply-filter">Apply</button></div>
+            <div id="active-filter" class="active-filter" hidden></div>
+            <div class="table-wrap" id="table-wrap"></div>
+            <div class="panel-foot"><span id="range"></span><div class="page-controls"><label class="per-page">Rows <select id="per-page" aria-label="Rows per page"><option>8</option><option>15</option><option>25</option></select></label><div class="pager" id="pager"></div></div></div>
+          </div>
+          <div id="schema-view" hidden></div>
+        </section>
+      </div>
+      <footer class="footnote"><span>Ezenki Lattice</span><span>Administration</span></footer>
+    </div>
+  </main>
+</div>
+<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"><div id="drawer-body"></div></dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title"><form method="dialog"><div class="dialog-head"><h2 id="confirm-title">Delete records?</h2><button class="icon-btn" value="cancel" aria-label="Close">×</button></div><div class="confirm-body" id="confirm-text"></div><div class="dialog-foot"><button class="btn" value="cancel">Cancel</button><button class="btn danger-fill" value="delete">Delete</button></div></form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>
