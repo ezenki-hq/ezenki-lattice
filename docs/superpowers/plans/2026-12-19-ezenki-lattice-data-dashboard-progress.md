@@ -14,7 +14,7 @@
 - [x] 5. Opaque typed record keys and bounded server-side queries — current task commit.
 - [x] 6. Field conversion, defaults/null handling and typed CRUD — current task commit.
 - [x] 7. Relationship discovery, selectors and transactional association policy — pending commit.
-- [ ] 8. Authenticated URL state, handlers and operation enforcement.
+- [x] 8. Authenticated URL state, handlers and operation enforcement — pending commit.
 - [ ] 9. Mockup-based HTMX workspace, drawers and component assets.
 - [ ] 10. Samples, browser acceptance, documentation and complete verification.
 
@@ -30,6 +30,8 @@
 
 - Task 7: focused relationship tests, full module tests, `go test -race ./...`, `go vet ./...`, and `git diff --check` passed. Coverage includes reference discovery, self and composite relationships, candidate/member pagination, masked sensitive target fields, target-read enforcement, paginated membership patching, join-only many-to-many updates and transaction rollback.
 
+- Task 8: focused HTTP/state/relationship endpoint tests, full module tests, `go test -race ./...`, `go vet ./...`, and `git diff --check` passed in `data-dashboard/`; Admin and Dashboard full/race/vet suites also passed. Tests cover authentication and grant denial, CSRF write prevention, transactional CRUD, state parsing, relationship fragments and sensitive response scanning.
+
 ## Next action
 
-Commit the completed Task 7 files, then start Task 8 by mapping the approved URL state and handler contracts to the existing admin HTTP/router APIs.
+Commit the completed Task 8 files, then start Task 9 by replacing the placeholder explorer with the mockup-based HTMX workspace and generated drawers/forms.

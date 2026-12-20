@@ -34,8 +34,33 @@ func bindRecord(ctx context.Context, p *modelPolicy, values url.Values, mode str
 			continue
 		}
 		prefix, name, ok := strings.Cut(key, ".")
-		if !ok || name == "" || (prefix != "field" && prefix != "state" && prefix != "replace") {
+		if !ok || name == "" || (prefix != "field" && prefix != "state" && prefix != "replace" && prefix != "relation" && prefix != "relation_state" && prefix != "relation_add" && prefix != "relation_remove") {
 			return input, bindingError("", "The submitted form contains an unknown field.")
+		}
+		if strings.HasPrefix(prefix, "relation") {
+			r := p.Relationships[name]
+			if r == nil || !r.Available {
+				return input, bindingError(name, "This relationship is unavailable.")
+			}
+			if prefix == "relation_state" && len(items) != 1 {
+				return input, bindingError(name, "Invalid relationship state.")
+			}
+			if prefix != "relation_state" && len(items) > 100 {
+				return input, bindingError(name, "Select fewer related records.")
+			}
+			value := input.Relations[name]
+			switch prefix {
+			case "relation":
+				value.Tokens = append(value.Tokens, items...)
+			case "relation_state":
+				value.State = items[0]
+			case "relation_add":
+				value.AddTokens = append(value.AddTokens, items...)
+			case "relation_remove":
+				value.RemoveTokens = append(value.RemoveTokens, items...)
+			}
+			input.Relations[name] = value
+			continue
 		}
 		field := p.ByName[name]
 		if field == nil {

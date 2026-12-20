@@ -60,11 +60,11 @@ func TestOptionalModuleIntegration(t *testing.T) {
 	}
 	router := chi.NewRouter()
 	portal.RegisterRoutes(nil, router)
-	for _, path := range []string{"/ops/lattice/components/data/", "/ops/lattice/components/data/?model=products"} {
+	for _, request := range []struct{ method, path string }{{http.MethodGet, "/ops/lattice/components/data/"}, {http.MethodGet, "/ops/lattice/components/data/?model=products"}, {http.MethodPost, "/ops/lattice/components/data/records/create"}, {http.MethodPost, "/ops/lattice/components/data/records/update"}, {http.MethodPost, "/ops/lattice/components/data/records/delete"}, {http.MethodPost, "/ops/lattice/components/data/records/delete-selected"}, {http.MethodGet, "/ops/lattice/components/data/relationships/options?model=products&relation=Category&drawer=edit"}, {http.MethodGet, "/ops/lattice/components/data/relationships/records?model=products&relation=Category&record=x"}} {
 		response := httptest.NewRecorder()
-		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		router.ServeHTTP(response, httptest.NewRequest(request.method, request.path, nil))
 		if response.Code != http.StatusSeeOther || !strings.Contains(response.Header().Get("Location"), "/ops/lattice/login") {
-			t.Fatalf("unauthenticated component route %s status=%d location=%q", path, response.Code, response.Header().Get("Location"))
+			t.Fatalf("unauthenticated component route %s %s status=%d location=%q", request.method, request.path, response.Code, response.Header().Get("Location"))
 		}
 	}
 	login := httptest.NewRecorder()

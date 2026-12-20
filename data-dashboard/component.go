@@ -3,7 +3,6 @@ package datadashboard
 import (
 	"embed"
 	"io/fs"
-	"net/http"
 
 	dashboard "github.com/ezenki-hq/ezenki-lattice/dashboard"
 	"github.com/go-chi/chi/v5"
@@ -33,10 +32,12 @@ func (c *component) RegisterRoutes(router chi.Router, ctx *dashboard.ComponentCo
 		panic("data dashboard component has no owner")
 	}
 	read := ctx.RequirePermissions(c.namespace + ".read")
-	router.With(read).Get("/", func(w http.ResponseWriter, r *http.Request) {
-		if err := ctx.Render(w, r, dashboard.Page{Template: "data.explorer", Title: "Data Explorer", NavigationID: "explorer", Data: struct{ Subtitle string }{Subtitle: "Browse and manage records in registered data models."}}); err != nil {
-			ctx.Error(w, r, http.StatusInternalServerError, "Unable to render Data Explorer")
-		}
-	})
+	router.With(read).Get("/", c.workspace(ctx))
+	router.With(read).Post("/records/create", c.create(ctx))
+	router.With(read).Post("/records/update", c.update(ctx))
+	router.With(read).Post("/records/delete", c.delete(ctx))
+	router.With(read).Post("/records/delete-selected", c.deleteSelected(ctx))
+	router.With(read).Get("/relationships/options", c.relationshipOptions(ctx))
+	router.With(read).Get("/relationships/records", c.relationshipRecords(ctx))
 	return nil
 }
