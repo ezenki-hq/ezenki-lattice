@@ -341,7 +341,7 @@ await expect(page.getByRole('dialog')).toHaveCount(0);
 - [x] **Implement Go-only verification** with a temporary external consumer importing this module and local replaces, Node/npm absent from PATH, running `go build` and reading component resource entries to prove templates/CSS/JS are embedded. It does not execute npm or migrations as a side effect and cleans its temporary files.
 - [x] **Verify:** For each `core`, `data`, `event`, `admin`, `http`, `dashboard`, `data-dashboard`, `go test ./...`, `go test -race ./...`, and `go vet ./...` passed. In `data-dashboard`, `npm ci`, `npm run build`, `npm run test:browser`, `bash scripts/verify-go-only.sh`, and `go build -o /tmp/lattice-data-dashboard-example ./examples/server` passed. Modified Go files are gofmt-clean; `git diff --check` passes.
 - [x] **Compare actual implementation with the entire approved spec and plan:** the progress file records the requirement-to-test map and results. All ten tasks are implemented; the reference mockup remains unchanged.
-- [x] **Commit:** `test(data-dashboard): verify explorer workflows and document integration` with final assets/screenshots/docs and progress. Worktree remains unmerged; report that status and offer the merge option.
+- [x] **Commit:** `test(data-dashboard): verify explorer workflows and document integration` with final assets/screenshots/docs and progress. The implementation branch was fast-forwarded into `main` at `45512ee`.
 
 ## Coverage cross-check
 
