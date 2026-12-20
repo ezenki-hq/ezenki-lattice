@@ -4,15 +4,21 @@ Lattice Core runs application modules concurrently and gives them a shared regis
 
 ## Modules and discovery
 
-A module implements `Run` and can optionally implement `Setup`.
+A module may independently implement Setup, Initialize, and Run. All three interfaces are optional; modules can contribute metadata without implementing any lifecycle callback.
 
 ```go
-type Module interface {
-    Run(ctx context.Context, manager *ModuleManager, key string) error
-}
+type Module = any
 
 type SetupModule interface {
-    Setup(ctx context.Context, manager *ModuleManager, key string) error
+    Setup(ctx context.Context, manager *ModuleManager, key string) ([]string, error)
+}
+
+type InitializeModule interface {
+    Initialize(ctx context.Context, manager *ModuleManager, key string) error
+}
+
+type RunModule interface {
+    Run(ctx context.Context, manager *ModuleManager, key string) error
 }
 ```
 
@@ -26,17 +32,19 @@ Concurrent registry reads are safe. Both map-returning methods preserve the orig
 
 ## Lifecycle
 
-`RunLattice` validates all registrations and creates the shared registry before calling any `Setup` method. Setup methods run sequentially in unspecified order, and can discover every registered module. Modules must not depend on setup order. Use Setup to register models, handlers, and other configuration.
+`RunLattice(ctx, modules)` selects `StandardStrategy`. Pass `InitializeOnlyStrategy` or `RunOnlyStrategy` as the optional strategy function. Every strategy first creates the complete shared registry and calls Setup sequentially; every Setup can discover all registrations. Setup returns local module keys that it depends on. All Setup calls finish before dependency graph validation. Modules must not depend on Setup order.
 
 Lattice passes each callback the registration key associated with that module instance. A module registered under multiple keys receives a callback for each key.
 
-If Setup returns an error while the shared context is active, startup stops and the returned error identifies the module and wraps the original error. If the parent context is cancelled before or during Setup, no Run method starts. Lattice waits for an active Setup method to return. Applications with no Setup methods retain the existing behavior of receiving an already-cancelled context in Run.
+If Setup returns an error while the shared context is active, startup stops and the returned error identifies the module and wraps the original error. Missing, self-referencing, and circular dependency keys fail validation before Initialize or Run. `ResolveDependencies` can be called independently and returns deterministic layers, including metadata-only modules. Initialization runs concurrently within each layer and waits for the layer to finish before continuing.
 
-After every Setup method succeeds, every registered module runs in its own goroutine. Modules can discover resources registered during Setup. Modules own synchronization, resource management, and graceful shutdown. Observe `ctx.Done()` and return once cleanup is complete.
+StandardStrategy performs Setup, dependency validation, Initialize, and then Run. InitializeOnlyStrategy returns after Initialize completes and never starts Run. RunOnlyStrategy performs Setup and validation, skips Initialize, and starts Run. Every Run implementation starts concurrently; dependencies order Initialize only. Modules own synchronization, resource management, and graceful shutdown. Observe `ctx.Done()` and return once cleanup is complete.
 
 A module can return `nil` while Lattice continues running. This also applies when every module returns `nil` or the registry is empty. Cancel the parent context to end a normal run. A parent deadline has the same effect. `RunLattice` waits for every module to finish and returns `nil` when parent cancellation initiates shutdown, even if cleanup reports an error.
 
 The first module error observed while the shared context is active cancels that context. After all modules finish, `RunLattice` returns an error containing the failing module's registration key and wrapping its original error for `errors.Is` and `errors.As`. Errors reported after shared cancellation leave the shutdown result intact.
+
+Custom strategy functions receive the complete `*ModuleManager` and own stage orchestration. Stage interfaces and `ResolveDependencies` are public; lifecycle execution helpers are private. See [deployment architectures](../docs/architectures.md) for complete compositions.
 
 ## Example
 
