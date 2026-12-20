@@ -27,7 +27,8 @@ func RunLattice(ctx context.Context, modules map[string]Module, strategies ...Ru
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	manager := &ModuleManager{modules: maps.Clone(modules), cancel: cancel}
+	ctx = context.WithValue(ctx, runCancelKey{}, cancel)
+	manager := &ModuleManager{modules: maps.Clone(modules)}
 	return strategy(ctx, manager)
 }
 
@@ -43,3 +44,5 @@ func isNilModule(module Module) bool {
 		return false
 	}
 }
+
+type runCancelKey struct{}

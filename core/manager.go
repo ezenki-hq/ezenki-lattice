@@ -30,7 +30,6 @@ type RunModule interface {
 // ModuleManager provides concurrent access to the application's registrations.
 type ModuleManager struct {
 	modules map[string]Module
-	cancel  context.CancelFunc
 }
 
 // GetModule returns the original module registered under key and whether it exists.

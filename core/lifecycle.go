@@ -65,8 +65,8 @@ func initializeModules(ctx context.Context, manager *ModuleManager, layers [][]s
 
 func runModules(ctx context.Context, manager *ModuleManager) error {
 	runCtx := ctx
-	cancel := manager.cancel
-	if cancel == nil {
+	cancel, ok := ctx.Value(runCancelKey{}).(context.CancelFunc)
+	if !ok {
 		runCtx, cancel = context.WithCancel(ctx)
 		defer cancel()
 	}
