@@ -1,0 +1,10 @@
+{{define "data.models"}}
+<aside class="dd-panel dd-model-panel" aria-label="Registered models">
+  <div class="dd-models-head"><h2>Models</h2><span class="dd-count">{{len .Models}}</span></div>
+  {{if .Models}}<label class="dd-search dd-model-search"><span class="dd-search-icon" aria-hidden="true"></span><input type="search" placeholder="Find a model…" aria-label="Find a model" data-model-search></label>{{end}}
+  <div class="dd-models" data-model-list>
+    {{range .Groups}}<section class="dd-model-group" data-model-group><h3>{{.Name}}</h3>{{range .Models}}<a class="dd-model-link{{if .Active}} is-active{{end}}" href="{{.URL}}" hx-get="{{.URL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true" data-model-link><span class="dd-table-icon" aria-hidden="true"></span><span class="dd-model-name">{{.Name}}</span><span class="dd-model-count">{{.Count}}</span></a>{{end}}</section>{{end}}
+    {{if not .Models}}<p class="dd-empty-small">No models are available.</p>{{end}}
+  </div>
+</aside>
+{{end}}

@@ -213,7 +213,7 @@ func compilePolicy(def *data.ModelDefinition, renderers map[string]FieldRenderer
 		if !validInput(meta.Input) {
 			p.ConfigError = fmt.Errorf("field %q has unsupported input type", name)
 		}
-		info := FieldInfo{Name: name, Label: fieldLabel(f, meta.Label), Kind: fieldKind(f), Input: meta.Input, GoType: f.FieldType, Nullable: !f.NotNull && nullableGoType(f.FieldType), Required: f.NotNull && !f.HasDefaultValue && !f.PrimaryKey && !generatedField(f), ReadOnly: meta.ReadOnly || !f.Updatable || !f.Creatable, Sensitive: meta.Sensitive, Generated: generatedField(f), Options: meta.Options}
+		info := FieldInfo{Name: name, Label: fieldLabel(f, meta.Label), Kind: fieldKind(f), Input: meta.Input, GoType: f.FieldType, Nullable: !f.NotNull && nullableGoType(f.FieldType), Required: f.NotNull && !f.HasDefaultValue && !f.PrimaryKey && !generatedField(f), ReadOnly: meta.ReadOnly || !f.Updatable || !f.Creatable || generatedField(f), Sensitive: meta.Sensitive, Generated: generatedField(f), HasDefault: f.HasDefaultValue, Options: meta.Options}
 		p.Fields = append(p.Fields, &fieldPolicy{Info: info, SchemaField: f, renderer: meta.Renderer, metaReadOnly: meta.ReadOnly})
 		p.ByName[name] = p.Fields[len(p.Fields)-1]
 	}

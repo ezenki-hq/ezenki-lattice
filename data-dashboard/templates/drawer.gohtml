@@ -1,0 +1,20 @@
+{{define "data.drawer"}}
+<dialog class="dd-drawer" open data-dashboard-dialog data-back-url="{{.Drawer.BackURL}}" aria-labelledby="dd-drawer-title">
+  <div class="dd-drawer-inner">
+    <header class="dd-dialog-head"><div><h2 id="dd-drawer-title">{{.Drawer.Title}}</h2><p>{{.Drawer.ModelName}}</p></div><a class="dd-icon-button" href="{{.Drawer.BackURL}}" hx-get="{{.Drawer.BackURL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true" aria-label="Close drawer">×</a></header>
+    {{if .Drawer.Error}}<div class="dd-alert dd-drawer-alert" role="alert">{{.Drawer.Error}}</div>{{end}}
+    {{if eq .Drawer.Kind "view"}}
+      <div class="dd-form-body" data-initial-focus>{{range .Drawer.Fields}}{{template "data.field-detail" .}}{{end}}{{if .Drawer.Relationships}}{{template "data.drawer-relations" .Drawer}}{{end}}</div>
+      <footer class="dd-dialog-foot"><a class="dd-button" href="{{.Drawer.BackURL}}" hx-get="{{.Drawer.BackURL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true">Close</a>{{if .Drawer.CanUpdate}}<a class="dd-button dd-primary" href="{{$.Data.URL}}&drawer=edit&record_model={{urlquery .Drawer.Model}}&record={{urlquery .Drawer.Token}}" hx-get="{{$.Data.URL}}&drawer=edit&record_model={{urlquery .Drawer.Model}}&record={{urlquery .Drawer.Token}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true">Edit record</a>{{end}}{{if .Drawer.CanDelete}}<a class="dd-button dd-danger" href="{{$.Data.URL}}&drawer=delete&record_model={{urlquery .Drawer.Model}}&record={{urlquery .Drawer.Token}}" hx-get="{{$.Data.URL}}&drawer=delete&record_model={{urlquery .Drawer.Model}}&record={{urlquery .Drawer.Token}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true">Delete</a>{{end}}</footer>
+    {{else if or (eq .Drawer.Kind "delete") (eq .Drawer.Kind "delete-selected")}}
+      {{template "data.confirm" .}}
+    {{else}}
+      <form class="dd-drawer-form" method="post" action="{{.Drawer.ActionURL}}" hx-post="{{.Drawer.ActionURL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" data-record-form>
+        <input type="hidden" name="csrf_token" value="{{.Drawer.CSRFToken}}"><input type="hidden" name="target_model" value="{{.Drawer.Model}}">{{if .Drawer.Token}}<input type="hidden" name="record" value="{{.Drawer.Token}}">{{end}}{{template "data.background" .}}
+        <div class="dd-form-body" data-initial-focus>{{if .Drawer.Error}}<p class="dd-alert" role="alert">{{.Drawer.Error}}</p>{{end}}{{range .Drawer.Fields}}{{template "data.field-form" .}}{{end}}{{template "data.drawer-relations" .Drawer}}</div>
+        <footer class="dd-dialog-foot"><a class="dd-button" href="{{.Drawer.BackURL}}" hx-get="{{.Drawer.BackURL}}" hx-target="#dashboard-workspace" hx-swap="outerHTML" hx-push-url="true" data-drawer-cancel>Cancel</a><button class="dd-button dd-primary" type="submit" data-submit>{{if .Drawer.Create}}Create record{{else}}Save changes{{end}}</button></footer>
+      </form>
+    {{end}}
+  </div>
+</dialog>
+{{end}}

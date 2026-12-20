@@ -1,6 +1,15 @@
 {{define "data.explorer"}}
-<div class="lattice-data">
-<header class="page-header"><div><h1>Data Explorer</h1><p>{{.Data.Subtitle}}</p></div></header>
-<section class="panel overview-empty"><h2>Models</h2><p>Registered data models will appear here.</p></section>
+<div class="lattice-data" data-data-dashboard data-focus-restore="{{.Data.FocusID}}">
+  <header class="dd-page-head"><div><div class="dd-eyebrow">Administration / Data</div><h1>Data Explorer</h1><p>{{.Data.Subtitle}}</p><span class="dd:sr-only">Server-driven record management</span></div></header>
+  {{if .Data.Error}}<div class="dd-alert" role="alert">{{.Data.Error}}</div>{{end}}
+  {{if .Data.Notice}}<div class="dd-notice" role="status" data-toast>{{if eq .Data.Notice "created"}}Record created.{{else if eq .Data.Notice "updated"}}Record updated.{{else if eq .Data.Notice "deleted"}}Record deleted.{{end}}</div>{{end}}
+  <div class="dd-explorer">
+    {{template "data.models" .Data}}
+    <section class="dd-panel dd-records-panel" aria-labelledby="dd-model-title">
+    {{if .Data.Models}}{{template "data.records" .Data}}{{else}}<div class="dd-empty"><span class="dd-empty-icon" aria-hidden="true">▤</span><h2>No registered models</h2><p>Models registered with the Data module will appear here.</p></div>{{end}}
+    </section>
+  </div>
+  <footer class="dd-footer"><span>Ezenki Lattice</span><span>Administration</span></footer>
+  {{if .Data.Drawer.Open}}{{template "data.drawer" .Data}}{{end}}
 </div>
 {{end}}

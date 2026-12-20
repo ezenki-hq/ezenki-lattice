@@ -13,9 +13,9 @@
 - [x] 4. Model metadata, alias-safe policy, renderer discovery and sensitive presentation boundary — current task commit.
 - [x] 5. Opaque typed record keys and bounded server-side queries — current task commit.
 - [x] 6. Field conversion, defaults/null handling and typed CRUD — current task commit.
-- [x] 7. Relationship discovery, selectors and transactional association policy — pending commit.
-- [x] 8. Authenticated URL state, handlers and operation enforcement — pending commit.
-- [ ] 9. Mockup-based HTMX workspace, drawers and component assets.
+- [x] 7. Relationship discovery, selectors and transactional association policy — `2d9f896`.
+- [x] 8. Authenticated URL state, handlers and operation enforcement — `389a00b`.
+- [x] 9. Mockup-based HTMX workspace, drawers and component assets — verified, commit pending.
 - [ ] 10. Samples, browser acceptance, documentation and complete verification.
 
 ## Verification record
@@ -32,6 +32,8 @@
 
 - Task 8: focused HTTP/state/relationship endpoint tests, full module tests, `go test -race ./...`, `go vet ./...`, and `git diff --check` passed in `data-dashboard/`; Admin and Dashboard full/race/vet suites also passed. Tests cover authentication and grant denial, CSRF write prevention, transactional CRUD, state parsing, relationship fragments and sensitive response scanning.
 
+- Task 9: `npm ci`, repeatable `npm run build`, focused renderer/asset tests, full module tests, race tests, vet and `git diff --check` passed. The workspace uses the existing portal shell, server-rendered drawers/schema/relationship selection, masked sensitive fields, scoped responsive CSS and separate embedded JS.
+
 ## Next action
 
-Commit the completed Task 8 files, then start Task 9 by replacing the placeholder explorer with the mockup-based HTMX workspace and generated drawers/forms.
+Commit Task 9's completed workspace and assets, then begin Task 10 with the example models/server and end-to-end acceptance/browser tests.

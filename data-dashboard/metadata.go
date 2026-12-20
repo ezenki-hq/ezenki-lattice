@@ -39,7 +39,7 @@ type Option struct{ Value, Label string }
 type FieldInfo struct {
 	Name, Label, Kind, Input                           string
 	GoType                                             reflect.Type
-	Required, Nullable, ReadOnly, Sensitive, Generated bool
+	Required, Nullable, ReadOnly, Sensitive, Generated, HasDefault bool
 	Options                                            []Option
 }
 

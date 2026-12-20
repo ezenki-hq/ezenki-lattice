@@ -1,0 +1,15 @@
+{
+  "name": "@ezenki-lattice/data-dashboard-assets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tailwindcss -i frontend/app.css -o static/dist/app.css --minify && node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sparticuz/chromium": "158.0.1",
+    "@tailwindcss/cli": "4.3.5",
+    "esbuild": "0.28.2",
+    "tailwindcss": "4.3.5"
+  }
+}

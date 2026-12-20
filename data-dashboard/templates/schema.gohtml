@@ -1,0 +1,4 @@
+{{define "data.schema"}}
+<div class="dd-schema-note">{{len .Fields}} fields · {{if .CanUpdate}}Record management enabled{{else}}Read only model{{end}}</div>
+{{if .Fields}}<div class="dd-table-wrap"><table class="dd-table dd-schema-table"><thead><tr><th>Field</th><th>Type</th><th>Attributes</th></tr></thead><tbody>{{range .Fields}}<tr><td><strong>{{.Label}}</strong><span class="dd-mono dd-schema-name">{{.Name}}</span></td><td><span class="dd-mono">{{.Kind}}</span></td><td>{{if .Required}}<span class="dd-tag">Required</span>{{end}}{{if .Nullable}}<span class="dd-tag">Nullable</span>{{end}}{{if .ReadOnly}}<span class="dd-tag">Read only</span>{{end}}{{if .Sensitive}}<span class="dd-tag dd-sensitive-tag">Sensitive</span>{{end}}{{if .Renderer}}<span class="dd-tag">Custom renderer</span>{{end}}</td></tr>{{end}}</tbody></table></div>{{else}}<div class="dd-empty"><h3>No scalar fields</h3><p>This model exposes no readable schema fields.</p></div>{{end}}
+{{end}}

@@ -57,11 +57,15 @@ func (c *component) relationshipOptions(portal *dashboard.ComponentContext) http
 			portal.Error(w, r, 422, "Options unavailable")
 			return
 		}
-		view := relationSelectorView{Name: name, Label: name, Kind: rp.Kind, Available: true, Editable: true, Page: result.Page, Total: int(result.Total)}
+		inputName := "relation." + name
+		if active == "edit" && rp.Collection {
+			inputName = "relation_add." + name
+		}
+		view := relationSelectorView{Name: name, Label: name, Kind: rp.Kind, InputName: inputName, Available: true, Editable: true, Page: result.Page, Total: int(result.Total)}
 		c.owner.mu.RLock()
 		codec := c.owner.keys
 		c.owner.mu.RUnlock()
-		selected := map[string]bool{}
+		selected := map[string]string{}
 		for _, token := range state.RelationSelected {
 			key, e := codec.Decode(rp.Target.Definition, token)
 			if e != nil {
@@ -69,20 +73,30 @@ func (c *component) relationshipOptions(portal *dashboard.ComponentContext) http
 			}
 			sig, e := keySignature(rp.Target.Definition, key)
 			if e == nil {
-				selected[sig] = true
+				if _, exists := selected[sig]; !exists {
+					if record, e := findRecord(r.Context(), db, rp.Target, key); e == nil {
+						if canonical, e := codec.Encode(rp.Target.Definition, record); e == nil {
+							selected[sig] = canonical
+							view.SelectedTokens = append(view.SelectedTokens, canonical)
+						}
+					}
+				}
 			}
 		}
 		for _, record := range result.Records {
-			token, e := codec.Encode(rp.Target.Definition, record)
-			if e != nil {
-				continue
-			}
-			key, e := codec.Decode(rp.Target.Definition, token)
+			key, e := recordKey(rp.Target.Definition, record)
 			if e != nil {
 				continue
 			}
 			sig, _ := keySignature(rp.Target.Definition, key)
-			view.Options = append(view.Options, relationOptionView{Token: token, Label: recordLabel(r.Context(), rp.Target, record), Selected: selected[sig]})
+			token := selected[sig]
+			if token == "" {
+				token, e = codec.Encode(rp.Target.Definition, record)
+				if e != nil {
+					continue
+				}
+			}
+			view.Options = append(view.Options, relationOptionView{Token: token, Label: recordLabel(r.Context(), rp.Target, record), Selected: selected[sig] != ""})
 		}
 		if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true" && recognizedSelectorTarget(r.Header.Get("HX-Target"), "options") {
 			if e := renderRelationshipOptions(w, r, view); e != nil {

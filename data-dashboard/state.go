@@ -21,12 +21,13 @@ type workspaceState struct {
 	Relation, RelationQuery, RelationView string
 	RelationPage, RelationPerPage         int
 	RelationSelected                      []string
+	FocusID                               string
 	Notice                                string
 }
 
 func parseWorkspaceState(values url.Values) (workspaceState, error) {
 	s := workspaceState{Page: 1, PerPage: 8, Tab: "records", RelationView: "options", RelationPage: 1, RelationPerPage: 8}
-	allowed := map[string]bool{"model": true, "tab": true, "q": true, "page": true, "per_page": true, "sort": true, "dir": true, "drawer": true, "record_model": true, "record": true, "relation": true, "relation_q": true, "relation_page": true, "relation_per_page": true, "relation_view": true, "notice": true, "selected": true, "relation_selected": true}
+	allowed := map[string]bool{"model": true, "tab": true, "q": true, "page": true, "per_page": true, "sort": true, "dir": true, "drawer": true, "record_model": true, "record": true, "relation": true, "relation_q": true, "relation_page": true, "relation_per_page": true, "relation_view": true, "notice": true, "selected": true, "relation_selected": true, "focus_id": true}
 	for k := range values {
 		if allowed[k] || strings.HasPrefix(k, "filter.") {
 			continue
@@ -89,6 +90,10 @@ func parseWorkspaceState(values url.Values) (workspaceState, error) {
 	}
 	s.Selected = append([]string(nil), values["selected"]...)
 	s.RelationSelected = append([]string(nil), values["relation_selected"]...)
+	s.FocusID, err = single(values, "focus_id", false)
+	if err != nil || len(s.FocusID) > 128 || !safeFocusID(s.FocusID) {
+		return s, fmt.Errorf("invalid focus identifier")
+	}
 	filterKeys := make([]string, 0)
 	for key := range values {
 		if strings.HasPrefix(key, "filter.") {
@@ -191,7 +196,20 @@ func workspaceURL(ctx *dashboard.ComponentContext, s workspaceState) (string, er
 	if s.Notice != "" {
 		v.Set("notice", s.Notice)
 	}
+	if s.FocusID != "" {
+		v.Set("focus_id", s.FocusID)
+	}
 	return ctx.DashboardURL("components/data?" + v.Encode())
+}
+
+func safeFocusID(value string) bool {
+	for _, r := range value {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func filtersForPolicy(values url.Values, p *modelPolicy) ([]filterSpec, error) {
