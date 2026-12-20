@@ -65,6 +65,7 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 		return nil, fmt.Errorf("data dashboard module key %q must match PermissionNamespace %q", key, m.config.PermissionNamespace)
 	}
 	var selected data.Module
+	selectedKey := m.config.DataModuleKey
 	if m.config.DataModuleKey != "" {
 		registered, ok := manager.GetModule(m.config.DataModuleKey)
 		if !ok {
@@ -79,7 +80,8 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 		if len(providers) != 1 {
 			return nil, fmt.Errorf("data dashboard requires exactly one Data module (found %d)", len(providers))
 		}
-		for _, provider := range providers {
+		for key, provider := range providers {
+			selectedKey = key
 			selected = provider
 		}
 	}
@@ -111,7 +113,11 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	m.store = selected
 	m.renderers = renderers
 	m.mu.Unlock()
-	return nil, nil
+	portalKeys := make([]string, 0, len(portals))
+	for portalKey := range portals {
+		portalKeys = append(portalKeys, portalKey)
+	}
+	return []string{selectedKey, portalKeys[0]}, nil
 }
 
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {

@@ -52,6 +52,7 @@ func (m *module) GetEndpointKeys() []string { return append([]string(nil), m.con
 func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	providers := manager.FindModules[admin.AdminProvider]()
 	var selected admin.AdminProvider
+	selectedKey := m.config.AdminModuleKey
 	if m.config.AdminModuleKey != "" {
 		module, ok := manager.GetModule(m.config.AdminModuleKey)
 		if !ok {
@@ -65,7 +66,8 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	} else if len(providers) != 1 {
 		return nil, fmt.Errorf("dashboard requires exactly one Admin provider (found %d)", len(providers))
 	} else {
-		for _, provider := range providers {
+		for key, provider := range providers {
+			selectedKey = key
 			selected = provider
 		}
 	}
@@ -146,7 +148,7 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	m.handler = m.requestHandler(router)
 	m.ready = true
 	m.mu.Unlock()
-	return nil, nil
+	return []string{selectedKey}, nil
 }
 
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {

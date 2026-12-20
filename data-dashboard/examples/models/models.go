@@ -113,10 +113,14 @@ func (*Module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	return nil
 }
 func (*Module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
-	registered, ok := manager.GetModule("data")
-	store, dataOK := registered.(data.Module)
-	if !ok || !dataOK {
-		return nil, fmt.Errorf("example models require the data module")
+	providers := manager.FindModules[data.Module]()
+	if len(providers) != 1 {
+		return nil, fmt.Errorf("example models require exactly one data module (found %d)", len(providers))
+	}
+	var dataKey string
+	var store data.Module
+	for key, provider := range providers {
+		dataKey, store = key, provider
 	}
 	err := store.AddModels(map[string]any{
 		"example.categories": &Category{}, "example.products": &Product{}, "example.orders": &Order{},
@@ -124,7 +128,10 @@ func (*Module) Setup(_ context.Context, manager *core.ModuleManager, _ string) (
 		"example.regional-codes": &RegionalCode{},
 		"example.excluded":       data.ModelRegistration{Model: &ExcludedExample{}, DashboardExcluded: true},
 	})
-	return []string{"data"}, err
+	if err != nil {
+		return nil, err
+	}
+	return []string{dataKey}, nil
 }
 
 type RendererModule struct{}

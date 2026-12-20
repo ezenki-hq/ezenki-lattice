@@ -67,9 +67,6 @@ func TestNestedDashboardHTTPIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(admin.Models()...); err != nil {
-		t.Fatal(err)
-	}
 	store, err := data.New(db)
 	if err != nil {
 		t.Fatal(err)

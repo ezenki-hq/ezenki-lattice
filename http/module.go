@@ -54,6 +54,24 @@ type listenerPlan struct {
 
 type module struct{ config Config }
 
+func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
+	return resolveListenerDependencies(m.config, manager.FindModules[HTTPRouteProvider]())
+}
+
+func resolveListenerDependencies(config Config, providers map[string]HTTPRouteProvider) ([]string, error) {
+	plans, err := resolveListeners(config, providers)
+	if err != nil {
+		return nil, err
+	}
+	dependencies := make([]string, 0)
+	for _, plan := range plans {
+		for _, provider := range plan.providers {
+			dependencies = append(dependencies, provider.key)
+		}
+	}
+	return dependencies, nil
+}
+
 // New creates an HTTP module with an independent configuration snapshot.
 func New(config Config) core.Module {
 	config.Endpoints = cloneMap(config.Endpoints)

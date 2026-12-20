@@ -46,9 +46,6 @@ func newAuthFixtureWithLimit(t *testing.T, config Config, pipeline []string, log
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(admin.Models()...); err != nil {
-		t.Fatal(err)
-	}
 	dataModule, err := data.New(db)
 	if err != nil {
 		t.Fatal(err)
