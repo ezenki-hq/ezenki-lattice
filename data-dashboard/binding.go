@@ -18,6 +18,7 @@ type recordInput struct {
 type relationInput struct {
 	State                           string
 	Tokens, AddTokens, RemoveTokens []string
+	Keys, AddKeys, RemoveKeys       []map[string]any
 }
 
 func bindRecord(ctx context.Context, p *modelPolicy, values url.Values, mode string, renderers map[string]FieldRenderer) (recordInput, error) {
@@ -129,7 +130,7 @@ func bindRecord(ctx context.Context, p *modelPolicy, values url.Values, mode str
 	return input, nil
 }
 func fieldWritable(field *fieldPolicy, mode string) bool {
-	if field == nil || field.metaReadOnly || field.Info.Generated || field.Info.Kind == "unsupported" && field.renderer == "" {
+	if field == nil || field.metaReadOnly || field.relationRestricted || field.Info.Generated || field.Info.Kind == "unsupported" && field.renderer == "" {
 		return false
 	}
 	if mode == "create" {

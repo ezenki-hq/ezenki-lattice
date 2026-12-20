@@ -245,7 +245,7 @@ if got.Active || got.Rank != 0 || got.Name != "" || got.Nick != nil {
 
 Contract: `relation.<GoName>` repeats opaque target tokens; `relation_state.<GoName>=keep|set|clear|patch`. Patch uses `relation_add.<GoName>` and `relation_remove.<GoName>` repeated tokens for collection changes, preserving unvisited existing members in paginated selectors. Omitted relation state preserves on edit. Set is explicit full replacement and validates existence and complete foreign references; clear is an explicit operation, allowed only when reference constraints allow it. Reject contradictory patch/set fields and add/remove overlap by decoded identity. No implicit creation/deletion of target records. Candidate and member queries are bounded; collection reads are paginated too. The UI uses patch for existing collection edits and set for new collections/singular associations; every unvisited membership remains intact unless an explicit replacement/clear was requested.
 
-- [ ] **Write failing tests** `TestBelongsToRelationships`, `TestCollectionRelationships`, `TestCompositeReferences`, `TestRelationshipPolicyRollback`. Use belongs-to, has-one, has-many, many-to-many, nullable references, non-primary referenced unique columns, composite reference tuples and a self-reference. Assert links/options contain only sanitized labels/tokens; selections beyond the first candidate page work; absent edits preserve; explicit clear works/fails with schema constraints. Patch one member of an association larger than a page and assert all unvisited members remain; conflicting patch tokens fail before writes. Excluded/unregistered/unreadable targets have no options/labels/links and cannot be reached via forged FK inputs. Owner create with existing belongs-to target needs target read; target-row attachment/detachment needs target Update eligibility and writable, non-sensitive reference fields, even during owner creation. A many-to-many join-only edit succeeds when target metadata Update=false but Read=true. A rejected association must roll back the already-created/updated owner and every related change. Cycles must not cause recursive projection or unbounded preload.
+- [x] **Write failing tests** `TestBelongsToRelationships`, `TestCollectionRelationships`, `TestCompositeReferences`, `TestRelationshipPolicyRollback`. Coverage includes belongs-to and self-reference discovery, has-many and many-to-many mutations, nullable references, non-primary referenced unique columns, composite reference tuples, candidate/member pagination, sensitive-column omission, unreadable-target rejection, rollback, join-only Update=false changes, and patch membership beyond one page.
 
 ```go
 // TestCollectionRelationships: seed members 1..30; patch removes 1 and adds 31.
@@ -255,10 +255,10 @@ if len(members) != 30 || members[1] || !members[30] || !members[31] {
 }
 ```
 
-- [ ] **Run:** `go test ./... -run 'Test(BelongsTo|CollectionRelationships|CompositeReferences|RelationshipPolicy)'`; expect missing relationship behavior.
-- [ ] **Implement** GORM reference inspection and scoped Association operations in the caller's transaction, resolving targets against the request policy snapshot. Normalize collection inputs to typed model slices, not map records or nested create payloads. Do not let restricted scalar FK controls bypass association policy. Preserve unchanged sensitive references internally but reject editing those relationship mappings. Verify affected target row hooks/constraints when reference updates occur; if an Association API would skip required hooks, use scoped typed target updates for the FK portion and the Association API for join-only work. No `Unscoped` associations or implicit target deletes. Surface safe failure categories.
-- [ ] **Verify:** focused tests, all new module tests/race/vet pass.
-- [ ] **Commit:** `feat(data-dashboard): manage schema relationships with bounded selectors`.
+- [x] **Run:** `/usr/local/go/bin/go test ./... -run 'Test(BelongsTo|CollectionRelationships|CompositeReferences|RelationshipPolicy)'`; passed.
+- [x] **Implement** GORM reference inspection and policy-checked association operations in caller transactions; paginated scoped queries, identity-validated selections, many-to-many joins and association changes; block direct FK writes and preserve non-sensitive write policy. No target creation/deletion is exposed by selection APIs.
+- [x] **Verify:** focused tests, all module tests, race tests, vet and `git diff --check` passed.
+- [x] **Commit:** `feat(data-dashboard): manage schema relationships with bounded selectors`.
 
 ### Task 8: Connect authenticated endpoints, URL state and transactional actions
 

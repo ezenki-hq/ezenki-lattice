@@ -118,6 +118,15 @@ func queryRecords(ctx context.Context, db *gorm.DB, p *modelPolicy, spec querySp
 		return queryResult{}, err
 	}
 	base := db.Session(&gorm.Session{Logger: logger.Discard}).WithContext(ctx).Model(p.Definition.New())
+	return queryRecordsFromBase(ctx, base, p, spec)
+}
+func queryRecordsFromBase(ctx context.Context, base *gorm.DB, p *modelPolicy, spec querySpec) (queryResult, error) {
+	if p == nil || p.Excluded || p.ConfigError != nil || !p.Operations.Read || spec.Page < 1 || spec.PerPage < 1 || spec.PerPage > 100 {
+		return queryResult{}, fmt.Errorf("model unavailable")
+	}
+	if err := validateQuerySpec(p, spec); err != nil {
+		return queryResult{}, err
+	}
 	filtered := applyQuery(base, p, spec)
 	var total int64
 	if err := filtered.Count(&total).Error; err != nil {

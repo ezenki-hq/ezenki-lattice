@@ -12,12 +12,28 @@ import (
 	"gorm.io/gorm/schema"
 )
 
+type relationPolicy struct {
+	Name       string
+	Kind       string
+	Schema     *schema.Relationship
+	Target     *modelPolicy
+	References []relationReference
+	Collection bool
+	Available  bool
+	Editable   bool
+}
+type relationReference struct {
+	Owner, Target, Join *schema.Field
+	PrimaryValue        string
+}
+
 type modelPolicy struct {
 	Definition       *data.ModelDefinition
 	Meta             ModelMetadata
 	Operations       Operations
 	Fields           []*fieldPolicy
 	ByName           map[string]*fieldPolicy
+	Relationships    map[string]*relationPolicy
 	TableFields      []string
 	SearchableFields []string
 	DefaultSort      []SortField
@@ -26,10 +42,11 @@ type modelPolicy struct {
 	ConfigError      error
 }
 type fieldPolicy struct {
-	Info         FieldInfo
-	SchemaField  *schema.Field
-	renderer     string
-	metaReadOnly bool
+	Info               FieldInfo
+	SchemaField        *schema.Field
+	renderer           string
+	metaReadOnly       bool
+	relationRestricted bool
 }
 
 func buildPolicies(definitions map[string]*data.ModelDefinition, renderers map[string]FieldRenderer) map[string]*modelPolicy {
@@ -140,11 +157,12 @@ func buildPolicies(definitions map[string]*data.ModelDefinition, renderers map[s
 			p.Excluded = true
 		}
 	}
+	compileRelationshipPolicies(policies)
 	return policies
 }
 
 func compilePolicy(def *data.ModelDefinition, renderers map[string]FieldRenderer) *modelPolicy {
-	p := &modelPolicy{Definition: def, ByName: map[string]*fieldPolicy{}, Excluded: def.DashboardExcluded()}
+	p := &modelPolicy{Definition: def, ByName: map[string]*fieldPolicy{}, Relationships: map[string]*relationPolicy{}, Excluded: def.DashboardExcluded()}
 	if provider, ok := def.New().(MetadataProvider); ok {
 		p.Meta = provider.DataDashboardMetadata()
 	}
@@ -397,4 +415,128 @@ func nullableGoType(t reflect.Type) bool {
 		return true
 	}
 	return t == reflect.TypeOf(sql.NullString{}) || t == reflect.TypeOf(sql.NullInt64{}) || t == reflect.TypeOf(sql.NullFloat64{}) || t == reflect.TypeOf(sql.NullBool{}) || t == reflect.TypeOf(sql.NullTime{})
+}
+
+func compileRelationshipPolicies(policies map[string]*modelPolicy) {
+	keys := make([]string, 0, len(policies))
+	for key := range policies {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		owner := policies[key]
+		schemaValue := owner.Definition.Schema()
+		schemaValue.Relationships.Mux.RLock()
+		names := make([]string, 0, len(schemaValue.Relationships.Relations))
+		for name := range schemaValue.Relationships.Relations {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		relations := make(map[string]*schema.Relationship, len(names))
+		for _, name := range names {
+			relations[name] = schemaValue.Relationships.Relations[name]
+		}
+		schemaValue.Relationships.Mux.RUnlock()
+		for _, name := range names {
+			rel := relations[name]
+			if rel == nil || rel.FieldSchema == nil || rel.Polymorphic != nil {
+				continue
+			}
+			rp := &relationPolicy{Name: name, Schema: rel, Kind: string(rel.Type), Collection: rel.Type == schema.HasMany || rel.Type == schema.Many2Many, Editable: true}
+			rp.Target = resolveRelationshipTarget(rel.FieldSchema, policies)
+			ownerRefsOK := true
+			targetRefsOK := true
+			for _, ref := range rel.References {
+				item := relationReference{PrimaryValue: ref.PrimaryValue}
+				switch rel.Type {
+				case schema.BelongsTo:
+					item.Owner = ref.ForeignKey
+					item.Target = ref.PrimaryKey
+					if item.Owner != nil {
+						markRelationField(owner, item.Owner)
+						if !relationFieldWritable(owner, item.Owner) {
+							ownerRefsOK = false
+						}
+					}
+				case schema.HasOne, schema.HasMany:
+					item.Owner = ref.PrimaryKey
+					item.Target = ref.ForeignKey
+					if item.Target != nil && rp.Target != nil {
+						markRelationField(rp.Target, item.Target)
+						if !relationFieldWritable(rp.Target, item.Target) {
+							targetRefsOK = false
+						}
+					}
+				case schema.Many2Many:
+					item.Join = ref.ForeignKey
+					if ref.OwnPrimaryKey {
+						item.Owner = ref.PrimaryKey
+					} else {
+						item.Target = ref.PrimaryKey
+					}
+				}
+				rp.References = append(rp.References, item)
+			}
+			rp.Available = rp.Target != nil && !rp.Target.Excluded && rp.Target.ConfigError == nil && rp.Target.Operations.Read
+			if rel.Type == schema.BelongsTo {
+				rp.Editable = ownerRefsOK
+			} else if rel.Type == schema.HasOne || rel.Type == schema.HasMany {
+				rp.Editable = targetRefsOK && rp.Target != nil && rp.Target.Operations.Update
+			} else if rel.Type == schema.Many2Many {
+				rp.Editable = true
+			}
+			owner.Relationships[name] = rp
+		}
+	}
+}
+func resolveRelationshipTarget(target *schema.Schema, policies map[string]*modelPolicy) *modelPolicy {
+	keys := make([]string, 0, len(policies))
+	for key := range policies {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var exact, table *modelPolicy
+	for _, key := range keys {
+		candidate := policies[key]
+		if candidate.Definition.Type() == target.ModelType {
+			if exact == nil {
+				exact = candidate
+			}
+		} else if candidate.Definition.Schema().Table == target.Table && table == nil {
+			table = candidate
+		}
+	}
+	if exact != nil {
+		return exact
+	}
+	return table
+}
+func markRelationField(policy *modelPolicy, field *schema.Field) {
+	for _, candidate := range policy.Fields {
+		if candidate.SchemaField.DBName == field.DBName {
+			candidate.relationRestricted = true
+		}
+	}
+}
+func relationFieldWritable(policy *modelPolicy, field *schema.Field) bool {
+	if policy == nil || field == nil {
+		return false
+	}
+	for _, candidate := range policy.Fields {
+		if candidate.SchemaField.DBName == field.DBName {
+			return !candidate.Info.Sensitive && !candidate.metaReadOnly && field.Updatable && field.Creatable
+		}
+	}
+	return false
+}
+func policyFieldByDBName(policy *modelPolicy, name string) *fieldPolicy {
+	if policy == nil {
+		return nil
+	}
+	for _, field := range policy.Fields {
+		if field.SchemaField.DBName == name {
+			return field
+		}
+	}
+	return nil
 }
