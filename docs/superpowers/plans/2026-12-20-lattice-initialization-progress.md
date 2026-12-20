@@ -31,4 +31,6 @@ Task 1: complete (commit e3105a8; resolver focused and full Core tests → exit 
 
 Task 2: in progress (API migration a680898; mode/layer tests afd9407). Core/data/event/http/admin/dashboard/data-dashboard tests passed after signature migration. Added Core mode and layer ordering tests; Core race tests passed. Remaining Task 2 work includes complete cancellation/failure/concurrency/interface-subset coverage and lifecycle semantics review.
 
-Next: complete Task 2 verification, then move Data/Admin persistence and declare dependencies in Tasks 3–4. Preserve actual test output and task completion evidence here.
+Task 3: in progress (commit recorded in git). Data now migrates all model definitions registered during Setup in Initialize, with a fresh-database integration test. Admin Setup now registers schemas and stores local provider/permission state; Admin Initialize owns the transactional permission/role/initial-admin writes. Admin tests verify fresh schema initialization and setup without persistence. Data tests and race tests pass; Admin suite passes. Remaining Task 3 work includes repeated initialization preserving credentials and run-only proving startup writes are skipped.
+
+Next: close Task 2 gaps, complete Task 3 idempotence/runtime checks, then Tasks 4–7. Preserve actual test output and task completion evidence here.
