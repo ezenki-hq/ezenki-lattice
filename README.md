@@ -4,6 +4,8 @@ Ezenki Lattice is a modular application framework for Go. The core runs modules 
 
 This repository contains independent projects. Each project has its own `go.mod`, README, and tests. Run Go commands from the project directory.
 
+See [supported deployment architectures](docs/architectures.md) for module lifecycle stages, strategy functions, dependency resolution, and single-service or multi-service deployment examples.
+
 - [`core/`](core/README.md) contains the module interface, registry, and application runner. It requires Go 1.27 or newer and uses the standard library.
 - [`data/`](data/README.md) provides GORM database access, model registration, schema discovery, and dynamic model helpers. It depends on Core and GORM.
 - [`http/`](http/README.md) hosts Chi and Huma routes from discovered modules on one or more HTTP listeners. It depends on Core, Chi, and Huma.

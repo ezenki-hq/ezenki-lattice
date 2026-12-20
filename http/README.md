@@ -13,6 +13,8 @@ replace github.com/ezenki-hq/ezenki-lattice/http => ../http
 
 Applications using published modules need a resolvable Core release.
 
+HTTP implements Setup to resolve configured endpoints and report dependencies on the route providers it will consume. This validates endpoint configuration without binding sockets. HTTP Run binds listeners only after all modules have completed Setup and dependency validation.
+
 ## Configuration
 
 `http.New(http.Config{...})` returns a `core.Module`. With `Endpoints == nil`, the module registers all discovered providers on one listener. `DefaultPort` sets its port, defaulting to `8080`, and `DefaultHost` optionally selects the interface. The address is formatted with `net.JoinHostPort`, so IPv6 hosts work.

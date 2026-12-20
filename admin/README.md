@@ -2,9 +2,9 @@
 
 The Admin module is an independent Go module for trusted application modules that manage administrators, authentication pipelines, permissions, and role assignments. It has no HTTP or frontend dependencies.
 
-## Installation and migrations
+## Installation and initialization
 
-The application owns database connections and migrations. Run `admin.Models()` through the same migration system used by other application models before starting Lattice. Admin requires Data and optionally discovers Event. Core Setup order is unspecified. Modules should discover AdminProvider and use it from Run, after the Setup barrier.
+The application owns database connections. Admin requires Data and optionally discovers Event. Admin Setup registers its schemas and prepares local providers; Initialize performs migrations, permission synchronization, protected-role provisioning, and optional initial administrator creation. Run-only services skip these persistent writes. Use an initialization-only service with all schema and permission contributors for shared application state.
 
 Admin registers its six internal models with `data.ModelRegistration{DashboardExcluded: true}` so they remain available to Admin and GORM while staying out of the optional Data Dashboard. If an application pre-registers an Admin model key, use the same exclusion descriptor. Admin Setup rejects a matching pre-registration that omitted the exclusion rather than exposing administrator credentials or internal authorization records.
 
@@ -17,9 +17,8 @@ adminModule, err := admin.New(admin.Config{
     AuthenticationPipeline: []string{"approval"},
 })
 if err != nil { return err }
-if err := db.AutoMigrate(admin.Models()...); err != nil { return err }
 modules := map[string]core.Module{"data": dataModule, "admin": adminModule, "approval": approvalModule}
-return core.RunLattice(ctx, modules)
+return core.RunLattice(ctx, modules) // StandardStrategy; use InitializeOnlyStrategy for a one-shot job
 ```
 
 For checkout development, add the repository's Core, Data, and Event modules to the application's workspace or local replacements. The application chooses the GORM database driver.
