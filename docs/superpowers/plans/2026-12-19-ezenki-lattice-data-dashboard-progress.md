@@ -15,8 +15,8 @@
 - [x] 6. Field conversion, defaults/null handling and typed CRUD — current task commit.
 - [x] 7. Relationship discovery, selectors and transactional association policy — `2d9f896`.
 - [x] 8. Authenticated URL state, handlers and operation enforcement — `389a00b`.
-- [x] 9. Mockup-based HTMX workspace, drawers and component assets — verified, commit pending.
-- [ ] 10. Samples, browser acceptance, documentation and complete verification.
+- [x] 9. Mockup-based HTMX workspace, drawers and component assets — committed as `eef49d5`.
+- [x] 10. Samples, browser acceptance, documentation and complete verification — final verification below.
 
 ## Verification record
 
@@ -34,6 +34,32 @@
 
 - Task 9: `npm ci`, repeatable `npm run build`, focused renderer/asset tests, full module tests, race tests, vet and `git diff --check` passed. The workspace uses the existing portal shell, server-rendered drawers/schema/relationship selection, masked sensitive fields, scoped responsive CSS and separate embedded JS.
 
+- Task 10 sample: eight example models cover Commerce and Application groups, belongs-to and many-to-many relationships, enum/default/JSON/date/composite/nullable cases, a read-only audit model, a sensitive API token and an excluded model. The example server uses the existing Admin portal at `/ops/lattice`, seeds its own models before Lattice startup, and wires an external currency renderer.
+- Task 10 documentation/assets: added module README, frontend notices and root module link; pinned package lock is committed. Added the external consumer Go-only asset check. Playwright emitted desktop and mobile screenshots without modifying the approved mockup.
+
+## Requirement-to-test map
+
+| Approved behavior | Evidence |
+| --- | --- |
+| Optional module lifecycle, model discovery, registration exclusions, component and Admin permission wiring | `integration_test.go`, `module_test.go`, example `acceptance_test.go`, `admin/module_test.go` |
+| Model metadata, aliases, schema policy, renderers and sensitive presentation | `metadata_test.go`, `renderers_test.go`, `renderer_setup_test.go`, `renderer_binding_test.go`, `projection_test.go`, browser price/token assertions |
+| Opaque scalar/composite keys and bounded server-side search/filter/sort/pagination | `keys_test.go`, `query_test.go`, `state_test.go`, browser search/filter/sort/page-size assertions |
+| Typed CRUD, explicit zeros/defaults/NULL, hooks, safe failures and transactional deletion | `binding_test.go`, `fields_test.go`, `create_defaults_test.go`, `create_defaults_concurrent_test.go`, `records_test.go`, `errors_test.go`, `handlers_test.go` |
+| Related record lookup/navigation/selection, collection membership updates and transactional target policy | `relationships_test.go`, `handlers_test.go`, browser relation selector, product create and related-record navigation |
+| Authentication, operation grants, CSRF and sensitive values in complete responses | `handlers_test.go` (`TestAllEndpointsRequireAdminAndPermissions`, `TestSensitiveResponses`), Dashboard `auth_test.go` (expired/inactive account and dynamic grants); browser masked/preserve/replace checks |
+| Portal shell, schema view, drawers, responsive layout, Escape/focus, cross-page selection and cancel, external requests and JavaScript errors | Playwright `browser/data-dashboard.spec.mjs`; captured `browser/screenshots/desktop.png` and `mobile.png` |
+| Go-only consumer and embedded templates/CSS/JS | `scripts/verify-go-only.sh` |
+| Setup, metadata, exclusions, renderer registration, secrets, relationship limits, permissions and asset workflow documentation | `data-dashboard/README.md`, `THIRD_PARTY_NOTICES.md`, root `README.md` |
+
+## Final verification
+
+- `npm ci`, `npm run build`, `npm run test:browser` — passed; browser suite includes CRUD, sensitive preservation and replacement, relation creation/navigation, filtering, sorting, pagination, schema, responsive shell, Escape focus restoration, error/console and external request checks.
+- For `core`, `data`, `event`, `admin`, `http`, and `dashboard`: `go test ./...`, `go test -race ./...`, and `go vet ./...` — passed.
+- For `data-dashboard`: `go test ./...`, `go test -race ./...`, and `go vet ./...` — passed after final Go changes.
+- `go build -o /tmp/lattice-data-dashboard-example ./examples/server`, `bash scripts/verify-go-only.sh`, module Go formatting check, and `git diff --check` — passed.
+- Task 9 commit: `eef49d5 feat(data-dashboard): implement mockup explorer and record drawers`.
+- Task 10 commit: `test(data-dashboard): verify explorer workflows and document integration` (this commit). All ten tasks are committed. Worktree remains unmerged.
+
 ## Next action
 
-Commit Task 9's completed workspace and assets, then begin Task 10 with the example models/server and end-to-end acceptance/browser tests.
+Implementation and verification are complete. The worktree remains unmerged; report this status and offer the merge option.

@@ -515,6 +515,7 @@ func markRelationField(policy *modelPolicy, field *schema.Field) {
 	for _, candidate := range policy.Fields {
 		if candidate.SchemaField.DBName == field.DBName {
 			candidate.relationRestricted = true
+			candidate.Info.ReadOnly = true
 		}
 	}
 }

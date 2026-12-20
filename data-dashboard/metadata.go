@@ -37,10 +37,10 @@ type Option struct{ Value, Label string }
 
 // FieldInfo is the schema-derived information exposed to templates and renderers.
 type FieldInfo struct {
-	Name, Label, Kind, Input                           string
-	GoType                                             reflect.Type
+	Name, Label, Kind, Input                                       string
+	GoType                                                         reflect.Type
 	Required, Nullable, ReadOnly, Sensitive, Generated, HasDefault bool
-	Options                                            []Option
+	Options                                                        []Option
 }
 
 // FieldView is a sanitized field value passed to trusted custom rendering code.

@@ -20,3 +20,17 @@ func TestWorkspaceStateAndKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestBackgroundStateIgnoresRecordInputs(t *testing.T) {
+	state, err := parseBackground(url.Values{
+		"target_model": {"example.products"}, "background_model": {"example.products"},
+		"background_page": {"2"}, "field.Name": {"new name"}, "state.Active": {"value"},
+		"relation_state.Category": {"set"}, "relation.Category": {"opaque-key"}, "csrf_token": {"token"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Model != "example.products" || state.Page != 2 || state.Drawer != "" {
+		t.Fatalf("background state=%+v", state)
+	}
+}

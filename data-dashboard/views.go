@@ -132,6 +132,10 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 		}
 		eligible = append(eligible, p)
 	}
+	selected := state.Model
+	if !state.ModelSet && len(eligible) > 0 {
+		selected = eligible[0].Definition.Key()
+	}
 	groupMap := map[string][]modelNavView{}
 	for _, p := range eligible {
 		group := p.Meta.Group
@@ -140,7 +144,16 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 		}
 		var count int64
 		_ = store.GetDB().Model(p.Definition.New()).Count(&count).Error
-		nav := modelNavView{Key: p.Definition.Key(), Name: p.Meta.DisplayName, Group: group, Count: int(count)}
+		navState := state
+		navState.Model, navState.ModelSet = p.Definition.Key(), true
+		navState.Tab, navState.Page, navState.Query = "records", 1, ""
+		navState.Sort, navState.Dir, navState.Filters = "", "", nil
+		navState.Drawer, navState.Record, navState.RecordModel = "", "", ""
+		navState.Selected, navState.RelationSelected = nil, nil
+		navState.Relation, navState.RelationQuery, navState.RelationPage = "", "", 1
+		navState.RelationView, navState.FocusID = "options", ""
+		navURL, _ := workspaceURL(portal, navState)
+		nav := modelNavView{Key: p.Definition.Key(), Name: p.Meta.DisplayName, Group: group, URL: navURL, Active: selected == p.Definition.Key(), Count: int(count)}
 		view.Models = append(view.Models, nav)
 		groupMap[group] = append(groupMap[group], nav)
 	}
@@ -154,10 +167,6 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 	}
 	if len(eligible) == 0 {
 		return view, nil
-	}
-	selected := state.Model
-	if !state.ModelSet {
-		selected = eligible[0].Definition.Key()
 	}
 	p := policies[selected]
 	if p == nil || p.Excluded || p.ConfigError != nil || !p.Operations.Read {
@@ -207,11 +216,27 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 		navState.Dir = ""
 		navState.Filters = nil
 		navState.Selected = nil
+		navState.RelationSelected = nil
 		navState.Drawer = ""
 		navState.Record = ""
 		navState.RecordModel = ""
+		navState.Relation = ""
+		navState.RelationQuery = ""
+		navState.RelationPage = 1
+		navState.RelationView = "options"
+		navState.FocusID = ""
 		if u, e := workspaceURL(portal, navState); e == nil {
 			view.Models[i].URL = u
+		}
+	}
+	for i := range view.Groups {
+		for j := range view.Groups[i].Models {
+			for _, model := range view.Models {
+				if model.Key == view.Groups[i].Models[j].Key {
+					view.Groups[i].Models[j] = model
+					break
+				}
+			}
 		}
 	}
 	state.Model, state.ModelSet = selected, true
@@ -220,17 +245,6 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 	urlValue, err := workspaceURL(portal, state)
 	if err == nil {
 		view.URL = urlValue
-	}
-	if state.Tab == "schema" {
-		for _, f := range p.Fields {
-			view.Fields = append(view.Fields, fieldSchemaView(f))
-		}
-		return view, nil
-	}
-	for _, f := range p.Fields {
-		if !f.Info.Sensitive && f.Info.Kind != "json" && f.Info.Kind != "unsupported" {
-			view.FilterFields = append(view.FilterFields, fieldSchemaView(f))
-		}
 	}
 	newState := state
 	newState.Drawer = "create"
@@ -246,6 +260,17 @@ func buildWorkspace(ctx context.Context, portal *dashboard.ComponentContext, r *
 	view.SchemaURL, _ = workspaceURL(portal, tabState)
 	tabState.Tab = "records"
 	view.RecordsURL, _ = workspaceURL(portal, tabState)
+	if state.Tab == "schema" {
+		for _, f := range p.Fields {
+			view.Fields = append(view.Fields, fieldSchemaView(f))
+		}
+		return view, nil
+	}
+	for _, f := range p.Fields {
+		if !f.Info.Sensitive && f.Info.Kind != "json" && f.Info.Kind != "unsupported" {
+			view.FilterFields = append(view.FilterFields, fieldSchemaView(f))
+		}
+	}
 	view.Filters = filters
 	spec := querySpec{Page: state.Page, PerPage: state.PerPage, Search: state.Query, Filters: filters}
 	if state.Sort != "" {

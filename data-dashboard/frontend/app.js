@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const byId = (root, id) => root.querySelector(`#${id}`);
+  let returnFocusID = '';
   const selectedFrom = () => new URL(window.location.href).searchParams.getAll('selected');
   const setSelected = (root, tokens) => {
     const unique = [...new Set(tokens)].slice(0, 100);
@@ -32,18 +33,17 @@
     if (pageBox) { pageBox.checked = pageChecks.length > 0 && pageChecks.every(item => item.checked); pageBox.indeterminate = pageChecks.some(item => item.checked) && !pageBox.checked; }
   };
   const syncRelationTokens = (relation) => {
-    const list = relation.querySelector('[data-relationship-options]');
+    const list = relation.matches?.('[data-relationship-options]') ? relation : relation.querySelector('[data-relationship-options]');
     if (!list) return;
+    const wrapper=list.closest('.dd-relation')||relation;
     const visible = [...list.querySelectorAll('[data-relation-token]')];
-    const visibleTokens = new Set(visible.map(node => node.value));
     const checked = new Set([...list.querySelectorAll('[data-rel-selected]')].map(node => node.value));
     for (const box of visible) { if (box.checked) checked.add(box.value); else checked.delete(box.value); }
     list.querySelectorAll('[data-rel-selected]').forEach(node => node.remove());
     for (const token of checked) {
-      if (visibleTokens.has(token)) continue;
       const input=document.createElement('input');input.type='hidden';input.name=list.dataset.inputName;input.value=token;input.dataset.relSelected='';list.append(input);
     }
-    const state = relation.querySelector('[data-relation-state]');
+    const state = wrapper.querySelector('[data-relation-state]');
     if (state && state.value === 'keep') state.value = 'set';
   };
   const init = (root) => {
@@ -74,22 +74,28 @@
     root.querySelectorAll('[data-field-state]').forEach(select=>select.addEventListener('change',()=>{const input=select.closest('.dd-field')?.querySelector('[data-field-input]');if(input)input.disabled=select.value==='default'||select.value==='null'||select.value==='keep';}));
     root.querySelectorAll('[data-record-form]').forEach(form=>form.addEventListener('submit',()=>{const button=form.querySelector('[data-submit]');if(button){button.disabled=true;button.classList.add('is-pending');button.setAttribute('aria-busy','true');}}));
     const dialog=root.querySelector('[data-dashboard-dialog]');
+    if(dialog){const focus=new URL(window.location.href).searchParams.get('focus_id')||root.dataset.focusRestore||'';if(/^[A-Za-z0-9_-]{1,128}$/.test(focus))returnFocusID=focus;}
     if(dialog&&!dialog.open){try{dialog.showModal();}catch{}}
+    if(dialog&&!dialog.dataset.cancelBound){dialog.dataset.cancelBound='true';dialog.addEventListener('cancel',event=>{event.preventDefault();const url=dialog.dataset.backUrl;if(url&&window.htmx)window.htmx.ajax('GET',url,{target:'#dashboard-workspace',swap:'outerHTML',pushUrl:url});});}
     if(dialog){requestAnimationFrame(()=>{const target=dialog.querySelector('[data-initial-focus] input:not([disabled]), [data-initial-focus] button, [data-initial-focus] a')||dialog.querySelector('input:not([disabled]), button:not([disabled]), a');target?.focus();});}
-    else if(root.dataset.focusRestore){requestAnimationFrame(()=>document.getElementById(root.dataset.focusRestore)?.focus());delete root.dataset.focusRestore;}
+    else if(root.dataset.focusRestore){const focusID=root.dataset.focusRestore;requestAnimationFrame(()=>document.getElementById(focusID)?.focus());}
     root.addEventListener('dd:notice',event=>{const node=document.createElement('div');node.className='dd-notice dd-live-toast';node.setAttribute('role','status');node.textContent=String(event.detail||'');root.append(node);setTimeout(()=>node.remove(),3000);});
   };
   const initDocument = () => document.querySelectorAll('.lattice-data[data-data-dashboard]').forEach(init);
   document.addEventListener('DOMContentLoaded',initDocument);
   document.body?.addEventListener('htmx:afterSwap',initDocument);
   document.body?.addEventListener('htmx:configRequest',event=>{
+    const root=event.detail.elt?.closest('.lattice-data');
+    if(root){const current=selectedFrom();if(current.length&&!event.detail.parameters.selected)event.detail.parameters.selected=current;}
     const search=event.detail.elt?.closest('[data-relation-search]');if(!search)return;const relation=search.closest('.dd-relation');if(!relation)return;
+    event.detail.parameters.relation_q=search.value;
     const list=relation.querySelector('[data-relationship-options]');const selected=[...(list?.querySelectorAll('[data-rel-selected]')||[])].map(node=>node.value);for(const box of list?.querySelectorAll('[data-relation-token]:checked')||[])selected.push(box.value);
     event.detail.parameters.relation_selected=[...new Set(selected)].slice(0,100);
   });
   document.body?.addEventListener('htmx:beforeRequest',event=>{const root=event.detail.elt?.closest?.('.lattice-data');if(root){root.setAttribute('aria-busy','true');root.dataset.loading='';}});
   document.body?.addEventListener('htmx:afterRequest',event=>{const root=event.detail.elt?.closest?.('.lattice-data');if(root){root.removeAttribute('aria-busy');delete root.dataset.loading;}});
   document.body?.addEventListener('htmx:beforeSwap',event=>{if(event.detail.target?.id==='relationship-options'&&event.detail.xhr?.status>=400){event.detail.target=document.getElementById('dashboard-workspace');event.detail.swapOverride='outerHTML';}});
-  document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;const dialog=event.target.closest?.('[data-dashboard-dialog]');if(!dialog)return;event.preventDefault();event.stopImmediatePropagation();const url=dialog.dataset.backUrl;if(url&&window.htmx)window.htmx.ajax('GET',url,{target:'#dashboard-workspace',swap:'outerHTML',pushUrl:url});});
+  document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;const dialog=event.target.closest?.('[data-dashboard-dialog]')||document.querySelector('.lattice-data [data-dashboard-dialog][open]');if(!dialog)return;event.preventDefault();event.stopImmediatePropagation();const url=dialog.dataset.backUrl;if(!url)return;const destination=new URL(url,window.location.href);if(destination.origin===window.location.origin){if(returnFocusID)destination.searchParams.set('focus_id',returnFocusID);window.location.assign(destination.toString());}});
+  window.addEventListener('pageshow',()=>{const root=document.querySelector('.lattice-data[data-focus-restore]');const focusID=root?.dataset.focusRestore;if(focusID)requestAnimationFrame(()=>document.getElementById(focusID)?.focus());});
   initDocument();
 })();

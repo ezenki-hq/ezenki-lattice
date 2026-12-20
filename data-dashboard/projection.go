@@ -57,7 +57,7 @@ func projectField(ctx context.Context, policy *fieldPolicy, record any, mode str
 		}
 		return view, rendered, nil
 	}
-	return view, template.HTML(template.HTMLEscapeString(view.Value)), nil
+	return view, "", nil
 }
 
 // Renderer is selected by the effective metadata already copied onto FieldInfo.Input only through its policy.

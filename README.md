@@ -11,4 +11,4 @@ This repository contains independent projects. Each project has its own `go.mod`
 - [`event/`](event/README.md) provides asynchronous in-process event publishing and source-key subscriptions. It depends on Core.
 - [`admin/`](admin/README.md) provides administrator authentication, role-based access control, and event integration. It depends on Core and Data, and optionally uses Event.
 - [`dashboard/`](dashboard/README.md) is an independent server-rendered Admin Dashboard with discoverable components, local embedded frontend assets, and an example application. It reuses Core, HTTP, and Admin.
-- [`dashboard/`](dashboard/README.md) is an independent server-rendered Admin Dashboard with discoverable components, local embedded frontend assets, and an example application. It reuses Core, HTTP, and Admin.
+- [`data-dashboard/`](data-dashboard/README.md) is an optional Data Explorer component for the existing Admin Dashboard. It discovers Data module models, builds schema-driven record management, and uses the existing Admin permissions.

@@ -25,7 +25,7 @@ func (c *component) Navigation() []dashboard.NavigationEntry {
 func (c *component) DashboardResources() dashboard.Resources {
 	files, _ := fs.Sub(templateFiles, "templates")
 	assets, _ := fs.Sub(templateFiles, "static/dist")
-	return dashboard.Resources{Templates: files, TemplatePatterns: []string{"*.gohtml"}, Assets:assets,Stylesheets:[]string{"app.css"},Scripts:[]string{"app.js"}}
+	return dashboard.Resources{Templates: files, TemplatePatterns: []string{"*.gohtml"}, Assets: assets, Stylesheets: []string{"app.css"}, Scripts: []string{"app.js"}}
 }
 
 func (c *component) RegisterRoutes(router chi.Router, ctx *dashboard.ComponentContext) error {

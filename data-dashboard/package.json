@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tailwindcss -i frontend/app.css -o static/dist/app.css --minify && node scripts/build.mjs"
+    "build": "tailwindcss -i frontend/app.css -o static/dist/app.css --minify && node scripts/build.mjs",
+    "test:browser": "playwright test --config browser/playwright.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

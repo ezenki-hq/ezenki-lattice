@@ -59,6 +59,9 @@ func parseBackground(values url.Values) (workspaceState, error) {
 		if key == "target_model" || key == "record" || key == "selected" || key == "csrf_token" || key == "_csrf" {
 			continue
 		}
+		if strings.HasPrefix(key, "field.") || strings.HasPrefix(key, "state.") || strings.HasPrefix(key, "replace.") || strings.HasPrefix(key, "relation.") || strings.HasPrefix(key, "relation_state.") || strings.HasPrefix(key, "relation_add.") || strings.HasPrefix(key, "relation_remove.") || key == "relation_q" {
+			continue
+		}
 		if key == "background_model" {
 			allowed["model"] = vals
 			continue
