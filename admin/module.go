@@ -35,6 +35,7 @@ type module struct {
 	bootstrapEvents []pendingEvent
 	steps           []stepRegistration
 	fingerprint     string
+	permissions     []PermissionDefinition
 	limiter         *loginLimiter
 }
 
@@ -74,8 +75,9 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 		return nil, fmt.Errorf("admin requires exactly one Data module")
 	}
 	var store data.Module
-	for _, provider := range providers {
-		store = provider
+	dependencies := make([]string, 0, 2+len(m.config.AuthenticationPipeline))
+	for providerKey, provider := range providers {
+		store, dependencies = provider, append(dependencies, providerKey)
 	}
 	for key, model := range map[string]any{modelAdmin: adminRecord{}, modelRole: AdminRole{}, modelPermission: AdminPermission{}, modelRoleAssignment: AdminRoleAssignment{}, modelRolePermission: AdminRolePermission{}, modelAuthAttempt: AdminAuthAttempt{}} {
 		if existing, ok := store.GetModel(key); ok {
@@ -91,18 +93,14 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 			return nil, fmt.Errorf("register admin model %q: %w", key, err)
 		}
 	}
-	for _, model := range Models() {
-		if !store.GetDB().Migrator().HasTable(model) {
-			return nil, fmt.Errorf("Admin model tables are missing; run the application migration process with admin.Models() before starting Lattice")
-		}
-	}
 	eventProviders := manager.FindModules[event.EventProvider]()
 	if len(eventProviders) > 1 {
 		return nil, fmt.Errorf("admin found multiple Event providers")
 	}
 	var eventProvider event.EventProvider
-	for _, provider := range eventProviders {
+	for providerKey, provider := range eventProviders {
 		eventProvider = provider
+		dependencies = append(dependencies, providerKey)
 	}
 	steps := make([]stepRegistration, 0, len(m.config.AuthenticationPipeline))
 	for _, stepKey := range m.config.AuthenticationPipeline {
@@ -115,14 +113,28 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 			return nil, fmt.Errorf("module %q does not implement AdminAuthenticationStep", stepKey)
 		}
 		steps = append(steps, stepRegistration{key: stepKey, step: step})
+		dependencies = append(dependencies, stepKey)
 	}
 	fingerprintBytes := sha256.Sum256([]byte(key + "\x00" + m.config.JWTIssuer + "\x00" + strings.Join(m.config.AuthenticationPipeline, "\x00")))
 	permissions, err := collectPermissions(manager)
 	if err != nil {
 		return nil, err
 	}
+	m.mu.Lock()
+	m.steps, m.fingerprint = steps, hex.EncodeToString(fingerprintBytes[:])
+	m.db, m.events, m.key = store.GetDB().Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)}), eventProvider, key
+	m.permissions = permissions
+	m.mu.Unlock()
+	return dependencies, nil
+}
+
+func (m *module) Initialize(ctx context.Context, _ *core.ModuleManager, key string) error {
+	m.mu.RLock()
+	db := m.db.WithContext(ctx)
+	permissions := append([]PermissionDefinition(nil), m.permissions...)
+	m.mu.RUnlock()
 	var emitted []pendingEvent
-	db := store.GetDB().WithContext(ctx).Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
+	db = db.Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)})
 	if err := db.Transaction(func(tx *gorm.DB) error {
 		for _, definition := range permissions {
 			var permission AdminPermission
@@ -181,15 +193,19 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, key str
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("initialize Admin: %w", err)
+		return fmt.Errorf("module %q initialize: %w", key, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.steps, m.fingerprint = steps, hex.EncodeToString(fingerprintBytes[:])
-	m.db, m.events, m.key = store.GetDB().Session(&gorm.Session{Logger: logger.Default.LogMode(logger.Silent)}), eventProvider, key
 	m.bootstrapEvents = emitted
-	return nil, nil
+	m.mu.Unlock()
+	return nil
 }
+
+var _ core.InitializeModule = (*module)(nil)
+
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	m.mu.RLock()
 	events, key, queue := m.events, m.key, append([]pendingEvent(nil), m.bootstrapEvents...)

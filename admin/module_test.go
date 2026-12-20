@@ -223,7 +223,7 @@ func TestBootstrapConflictRollsBack(t *testing.T) {
 	}
 }
 
-func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
+func TestInitializationMigratesAdminModels(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:missing-migration?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -232,8 +232,13 @@ func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
 	m, _ := New(testConfig())
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}); err == nil {
-		t.Fatal("Admin Setup accepted missing migration")
+	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}, core.InitializeOnlyStrategy); err != nil {
+		t.Fatalf("initialize Admin models: %v", err)
+	}
+	for _, model := range Models() {
+		if !db.Migrator().HasTable(model) {
+			t.Errorf("Admin model table %T was not migrated", model)
+		}
 	}
 }
 
@@ -287,4 +292,44 @@ func TestSetupRejectsMissingDuplicateDataAndModelCollision(t *testing.T) {
 			t.Fatal("Setup accepted incompatible Admin model registration")
 		}
 	})
+}
+
+func TestSetupRegistersAdminSchemasWithoutPersistentWrites(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:admin-setup-only?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := data.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := New(testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	strategy := func(ctx context.Context, manager *core.ModuleManager) error {
+		for key, registered := range manager.GetModules() {
+			if setup, ok := registered.(core.SetupModule); ok {
+				if _, err := setup.Setup(ctx, manager, key); err != nil {
+					return err
+				}
+			}
+		}
+		if db.Migrator().HasTable(&AdminPermission{}) {
+			t.Fatal("Setup migrated persistent tables")
+		}
+		var permissions int64
+		if err := db.Model(&AdminPermission{}).Count(&permissions).Error; err == nil || permissions != 0 {
+			t.Fatalf("Setup wrote permissions: count=%d err=%v", permissions, err)
+		}
+		for _, key := range []string{modelAdmin, modelRole, modelPermission, modelRoleAssignment, modelRolePermission, modelAuthAttempt} {
+			if _, ok := store.GetModel(key); !ok {
+				t.Errorf("Setup did not register %q", key)
+			}
+		}
+		return nil
+	}
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"store": store, "admin": provider}, strategy); err != nil {
+		t.Fatal(err)
+	}
 }
