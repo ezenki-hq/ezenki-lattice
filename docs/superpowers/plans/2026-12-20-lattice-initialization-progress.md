@@ -5,7 +5,7 @@
 - Planning performed in Sol on 2026-12-20.
 - Design approved by the user, with the final naming correction `StandardStrategy`.
 - Implementation plan: [2026-12-20-lattice-initialization.md](2026-12-20-lattice-initialization.md).
-- Implementation is on branch `lattice-initialization-lifecycle` in `/workspace`; no linked worktree was created.
+- Implementation was merged from `lattice-initialization-lifecycle` into local `main` in `/workspace` as merge commit `d28b2b0`; no linked worktree was created.
 - Execution follows Superpowers executing-plans and TDD/debugging guidance. jCodeMunch was used for impact discovery; direct `rg` searches were used to account for the stale index.
 
 ## Baseline evidence
@@ -57,4 +57,4 @@ Task 7: complete. Final verification passed after the last changes:
 8. Documentation: `docs/architectures.md` contains both architecture diagrams and actual strategy examples, is linked from root README, and module guides describe relevant behavior.
 9. Testing: the full seven-project test/race/vet matrix and consumer scripts pass; examples build. Tests cover resolver cases, all strategies, optional-stage subsets, failure/cancellation, Admin idempotence/runtime skip, and transactional example seeding.
 
-Work is on branch `lattice-initialization-lifecycle` in `/workspace`; there is no linked worktree and the branch has not been merged.
+Work is merged into local `main` as `d28b2b0`. The feature branch was deleted after the merge passed `go test ./...` in all seven projects; no linked worktree was used. The merge has not been pushed.
