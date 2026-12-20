@@ -27,4 +27,8 @@ Superpowers builder checks found no material unanswered design questions. jCodeM
 
 ## Execution evidence
 
-Append actual edits, test commands/results, commit identifiers, unresolved blockers and the next remaining task as implementation proceeds. Update the detailed plan checkboxes as well. Do not mark implementation work done from planning or baseline tests.
+Task 1: complete (commit e3105a8; resolver focused and full Core tests → exit 0).
+
+Task 2: in progress (API migration a680898; mode/layer tests afd9407). Core/data/event/http/admin/dashboard/data-dashboard tests passed after signature migration. Added Core mode and layer ordering tests; Core race tests passed. Remaining Task 2 work includes complete cancellation/failure/concurrency/interface-subset coverage and lifecycle semantics review.
+
+Next: complete Task 2 verification, then move Data/Admin persistence and declare dependencies in Tasks 3–4. Preserve actual test output and task completion evidence here.
