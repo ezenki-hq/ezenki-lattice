@@ -27,10 +27,15 @@ import (
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listener address (loopback by default)")
+	mode := flag.String("mode", "standard", "Lattice mode: standard, initialize-only, or run-only")
 	insecure := flag.Bool("dev-http", false, "allow non-Secure cookies for explicitly local HTTP development")
 	flag.Parse()
 	var err error
-	for _, key := range []string{"LATTICE_ADMIN_EMAIL", "LATTICE_ADMIN_PASSWORD", "LATTICE_JWT_SECRET", "LATTICE_CSRF_KEY"} {
+	strategy, err := selectStrategy(*mode)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, key := range []string{"LATTICE_JWT_SECRET", "LATTICE_CSRF_KEY"} {
 		if strings.TrimSpace(os.Getenv(key)) == "" {
 			log.Fatalf("%s must be set", key)
 		}
@@ -60,17 +65,22 @@ func main() {
 		log.Fatal(err)
 	}
 	defer sqlDB.Close()
-	if err := migrate(db); err != nil {
-		log.Fatal(err)
-	}
 	store, err := data.New(db)
 	if err != nil {
 		log.Fatal(err)
 	}
-	admins, err := admin.New(admin.Config{
-		InitialSuperAdmin: &admin.InitialSuperAdminConfig{Email: os.Getenv("LATTICE_ADMIN_EMAIL"), Name: "Example Administrator", Password: os.Getenv("LATTICE_ADMIN_PASSWORD")},
-		JWTSigningSecret:  secret, JWTIssuer: "lattice-dashboard-example", AccessTokenLifetime: lifetime, AuthenticationAttemptExpiration: 10 * time.Minute,
-	})
+	adminConfig := admin.Config{
+		JWTSigningSecret: secret, JWTIssuer: "lattice-dashboard-example", AccessTokenLifetime: lifetime, AuthenticationAttemptExpiration: 10 * time.Minute,
+	}
+	if os.Getenv("LATTICE_ADMIN_EMAIL") != "" || os.Getenv("LATTICE_ADMIN_PASSWORD") != "" {
+		if os.Getenv("LATTICE_ADMIN_EMAIL") == "" || os.Getenv("LATTICE_ADMIN_PASSWORD") == "" {
+			log.Fatal("LATTICE_ADMIN_EMAIL and LATTICE_ADMIN_PASSWORD must be set together")
+		}
+		adminConfig.InitialSuperAdmin = &admin.InitialSuperAdminConfig{Email: os.Getenv("LATTICE_ADMIN_EMAIL"), Name: "Example Administrator", Password: os.Getenv("LATTICE_ADMIN_PASSWORD")}
+	} else if *mode != "run-only" {
+		log.Fatal("LATTICE_ADMIN_EMAIL and LATTICE_ADMIN_PASSWORD are required for initialization")
+	}
+	admins, err := admin.New(adminConfig)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -86,16 +96,22 @@ func main() {
 		"http":   latticehttp.New(latticehttp.Config{Endpoints: map[string]string{"admin-ui": *listen}, Listeners: map[string]latticehttp.ListenerConfig{*listen: {ReadHeaderTimeout: 5 * time.Second, ShutdownTimeout: 10 * time.Second}}}),
 		"health": healthModule{},
 	}
-	if err := core.RunLattice(ctx, modules); err != nil && ctx.Err() == nil {
+	if err := core.RunLattice(ctx, modules, strategy); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func migrate(db *gorm.DB) error {
-	if err := db.AutoMigrate(admin.Models()...); err != nil {
-		return fmt.Errorf("migrate Admin models: %w", err)
+func selectStrategy(mode string) (core.RunStrategy, error) {
+	switch mode {
+	case "standard":
+		return core.StandardStrategy, nil
+	case "initialize-only":
+		return core.InitializeOnlyStrategy, nil
+	case "run-only":
+		return core.RunOnlyStrategy, nil
+	default:
+		return nil, fmt.Errorf("unknown mode %q", mode)
 	}
-	return nil
 }
 
 // healthModule exposes a minimal readiness endpoint on every HTTP listener.

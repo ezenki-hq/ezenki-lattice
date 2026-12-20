@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -27,9 +28,14 @@ import (
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listener address (loopback by default)")
+	mode := flag.String("mode", "standard", "Lattice mode: standard, initialize-only, or run-only")
 	insecure := flag.Bool("dev-http", false, "allow non-Secure cookies for local HTTP development")
 	flag.Parse()
-	for _, key := range []string{"LATTICE_ADMIN_EMAIL", "LATTICE_ADMIN_PASSWORD", "LATTICE_JWT_SECRET", "LATTICE_CSRF_KEY"} {
+	strategy, err := selectStrategy(*mode)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, key := range []string{"LATTICE_JWT_SECRET", "LATTICE_CSRF_KEY"} {
 		if strings.TrimSpace(os.Getenv(key)) == "" {
 			log.Fatalf("%s must be set", key)
 		}
@@ -58,17 +64,20 @@ func main() {
 		log.Fatal(err)
 	}
 	defer sqlDB.Close()
-	if err := db.AutoMigrate(append(admin.Models(), models.Models()...)...); err != nil {
-		log.Fatalf("migrate example models: %v", err)
-	}
-	if err := seed(db); err != nil {
-		log.Fatalf("seed example records: %v", err)
-	}
 	store, err := data.New(db)
 	if err != nil {
 		log.Fatal(err)
 	}
-	admins, err := admin.New(admin.Config{InitialSuperAdmin: &admin.InitialSuperAdminConfig{Email: os.Getenv("LATTICE_ADMIN_EMAIL"), Name: "Example Administrator", Password: os.Getenv("LATTICE_ADMIN_PASSWORD")}, JWTSigningSecret: secret, JWTIssuer: "lattice-data-dashboard-example", AccessTokenLifetime: lifetime, AuthenticationAttemptExpiration: 10 * time.Minute})
+	adminConfig := admin.Config{JWTSigningSecret: secret, JWTIssuer: "lattice-data-dashboard-example", AccessTokenLifetime: lifetime, AuthenticationAttemptExpiration: 10 * time.Minute}
+	if os.Getenv("LATTICE_ADMIN_EMAIL") != "" || os.Getenv("LATTICE_ADMIN_PASSWORD") != "" {
+		if os.Getenv("LATTICE_ADMIN_EMAIL") == "" || os.Getenv("LATTICE_ADMIN_PASSWORD") == "" {
+			log.Fatal("LATTICE_ADMIN_EMAIL and LATTICE_ADMIN_PASSWORD must be set together")
+		}
+		adminConfig.InitialSuperAdmin = &admin.InitialSuperAdminConfig{Email: os.Getenv("LATTICE_ADMIN_EMAIL"), Name: "Example Administrator", Password: os.Getenv("LATTICE_ADMIN_PASSWORD")}
+	} else if *mode != "run-only" {
+		log.Fatal("LATTICE_ADMIN_EMAIL and LATTICE_ADMIN_PASSWORD are required for initialization")
+	}
+	admins, err := admin.New(adminConfig)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -86,10 +95,23 @@ func main() {
 		"data": store, "examples": models.NewModule(), "example-renderers": models.NewRendererModule(), "admin": admins,
 		"data-dashboard": explorer, "dashboard": dash,
 		"http":   latticehttp.New(latticehttp.Config{Endpoints: map[string]string{"admin-ui": *listen}, Listeners: map[string]latticehttp.ListenerConfig{*listen: {ReadHeaderTimeout: 5 * time.Second, ShutdownTimeout: 10 * time.Second}}}),
-		"health": healthModule{},
+		"health": healthModule{}, "seed": newSeedModule(db),
 	}
-	if err := core.RunLattice(ctx, modules); err != nil && ctx.Err() == nil {
+	if err := core.RunLattice(ctx, modules, strategy); err != nil {
 		log.Fatal(err)
+	}
+}
+
+func selectStrategy(mode string) (core.RunStrategy, error) {
+	switch mode {
+	case "standard":
+		return core.StandardStrategy, nil
+	case "initialize-only":
+		return core.InitializeOnlyStrategy, nil
+	case "run-only":
+		return core.RunOnlyStrategy, nil
+	default:
+		return nil, fmt.Errorf("unknown mode %q", mode)
 	}
 }
 
