@@ -59,7 +59,7 @@ Each task follows red/green verification and a scoped commit. Preserve existing 
 
 **Interfaces:** Produce `func ResolveDependencies(dependencies map[string][]string) ([][]string, error)`. Keys enumerate all nodes; values name their prerequisites. No module instances or lifecycle callbacks enter this function.
 
-- [ ] **Step 1: Add table-driven failing resolver tests.** Assert these exact ordered layers (within-layer keys sorted):
+- [x] **Step 1: Add table-driven failing resolver tests.** Assert these exact ordered layers (within-layer keys sorted):
 
   | Input | Expected |
   | --- | --- |
@@ -73,10 +73,10 @@ Each task follows red/green verification and a scoped commit. Preserve existing 
   | `"": nil, b: [""]` | `[[""], [b]]` |
 
   Add TestResolveDependenciesPreservesInput and TestResolveDependenciesDeterministic with repeated resolution. Compare nested layers with reflect.DeepEqual and maps/slices before and after; accept nil or empty outer slice for an empty graph.
-- [ ] **Step 2: Run** `go test -run TestResolveDependencies ./...` in core; expect failure because ResolveDependencies is undefined.
-- [ ] **Step 3: Implement** ResolveDependencies using deduplicated prerequisites, reverse adjacency lists, indegrees and sorted frontiers. Validate missing/self edges before Kahn traversal; if nodes remain, DFS the residual graph to report a concrete cycle. Return no partial successful ordering on error.
-- [ ] **Step 4: Run** `go test ./...` in core; expect PASS.
-- [ ] **Step 5: Commit** only the resolver and its tests: `feat(core): resolve module dependencies in ordered layers`. Update the progress log.
+- [x] **Step 2: Run** `go test -run TestResolveDependencies ./...` in core; verified expected undefined-function failure.
+- [x] **Step 3: Implement** ResolveDependencies using deduplicated prerequisites, reverse adjacency lists, indegrees and sorted frontiers. Validate missing/self edges before Kahn traversal; if nodes remain, DFS the residual graph to report a concrete cycle. Return no partial successful ordering on error.
+- [x] **Step 4: Run** `go test ./...` in core; passed.
+- [x] **Step 5: Commit** only the resolver and its tests: `feat(core): resolve module dependencies in ordered layers`. Update the progress log.
 
 ### Task 2: Optional stages and composable strategy functions
 

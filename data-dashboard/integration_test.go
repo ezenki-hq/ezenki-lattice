@@ -90,11 +90,11 @@ func TestSetupRejectsMissingOrAmbiguousDependencies(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := module.Setup(ctx, &core.ModuleManager{}, "data-dashboard"); err == nil || !strings.Contains(err.Error(), "missing") {
+	if _, err := module.Setup(ctx, &core.ModuleManager{}, "data-dashboard"); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("missing dependencies error=%v", err)
 	}
 	wrongKey, _ := datadashboard.New(datadashboard.Config{})
-	if err := wrongKey.Setup(ctx, &core.ModuleManager{}, "other"); err == nil || !strings.Contains(err.Error(), "PermissionNamespace") {
+	if _, err := wrongKey.Setup(ctx, &core.ModuleManager{}, "other"); err == nil || !strings.Contains(err.Error(), "PermissionNamespace") {
 		t.Fatalf("wrong module key error=%v", err)
 	}
 }
@@ -105,9 +105,11 @@ func (dummyPortal) Run(ctx context.Context, _ *core.ModuleManager, _ string) err
 	<-ctx.Done()
 	return nil
 }
-func (dummyPortal) Setup(context.Context, *core.ModuleManager, string) error { return nil }
-func (dummyPortal) GetEndpointKeys() []string                                { return nil }
-func (dummyPortal) RegisterRoutes(huma.API, chi.Router)                      {}
+func (dummyPortal) Setup(context.Context, *core.ModuleManager, string) ([]string, error) {
+	return nil, nil
+}
+func (dummyPortal) GetEndpointKeys() []string           { return nil }
+func (dummyPortal) RegisterRoutes(huma.API, chi.Router) {}
 
 func TestSetupRejectsAmbiguousProviders(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/ambiguous.sqlite"), &gorm.Config{})

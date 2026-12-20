@@ -38,9 +38,11 @@ func (dashboardFixture) Run(ctx context.Context, _ *core.ModuleManager, _ string
 	<-ctx.Done()
 	return nil
 }
-func (dashboardFixture) Setup(context.Context, *core.ModuleManager, string) error { return nil }
-func (dashboardFixture) GetEndpointKeys() []string                                { return nil }
-func (dashboardFixture) RegisterRoutes(huma.API, chi.Router)                      {}
+func (dashboardFixture) Setup(context.Context, *core.ModuleManager, string) ([]string, error) {
+	return nil, nil
+}
+func (dashboardFixture) GetEndpointKeys() []string           { return nil }
+func (dashboardFixture) RegisterRoutes(huma.API, chi.Router) {}
 
 type cancelFixture struct{ cancel context.CancelFunc }
 

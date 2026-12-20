@@ -5,7 +5,7 @@
 - Planning performed in Sol on 2026-12-20.
 - Design approved by the user, with the final naming correction `StandardStrategy`.
 - Implementation plan: [2026-12-20-lattice-initialization.md](2026-12-20-lattice-initialization.md).
-- Awaiting implementation-plan review and the user's switch to Luna. Product implementation has not started.
+- Implementation underway on branch `lattice-initialization-lifecycle` in `/workspace`; no linked worktree was created. Product implementation is incomplete.
 - Native execution in the same conversation is planned using Superpowers executing-plans, continuing through every task and verification without milestone pauses.
 - Planning checkout: `/workspace`, branch `main`; no worktree created or merged for this task. Existing unrelated worktrees must be left alone.
 
@@ -17,7 +17,7 @@ Superpowers builder checks found no material unanswered design questions. jCodeM
 
 ## Tasks remaining
 
-- [ ] 1. Pure layered dependency resolver.
+- [x] 1. Pure layered dependency resolver (commit e3105a8; focused and Core tests passed).
 - [ ] 2. Optional stages, function strategies and signature/fixture migration.
 - [ ] 3. Data migrations and Admin persistent initialization.
 - [ ] 4. Discovered service dependencies and full-composition regression tests.

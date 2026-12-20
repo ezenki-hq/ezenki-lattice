@@ -171,7 +171,9 @@ func runOnceContext() context.Context {
 
 type setupConsumer struct{ t *testing.T }
 
-func (c *setupConsumer) Setup(context.Context, *core.ModuleManager, string) error { return nil }
+func (c *setupConsumer) Setup(context.Context, *core.ModuleManager, string) ([]string, error) {
+	return nil, nil
+}
 func (c *setupConsumer) Run(ctx context.Context, manager *core.ModuleManager, _ string) error {
 	mods := manager.FindModules[data.Module]()
 	if len(mods) != 1 {

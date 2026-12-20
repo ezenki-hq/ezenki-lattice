@@ -11,20 +11,20 @@ import (
 
 type setupFunc func(context.Context, *ModuleManager) error
 
-func (setup setupFunc) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
-	return setup(ctx, manager)
+func (setup setupFunc) Setup(ctx context.Context, manager *ModuleManager, _ string) ([]string, error) {
+	return nil, setup(ctx, manager)
 }
 
 type keyedModule struct {
 	keys chan string
 }
 
-func (m *keyedModule) Setup(_ context.Context, manager *ModuleManager, key string) error {
+func (m *keyedModule) Setup(_ context.Context, manager *ModuleManager, key string) ([]string, error) {
 	if registered, ok := manager.GetModule(key); !ok || registered != m {
-		return errors.New("setup key did not resolve to module")
+		return nil, errors.New("setup key did not resolve to module")
 	}
 	m.keys <- "setup:" + key
-	return nil
+	return nil, nil
 }
 
 func (m *keyedModule) Run(ctx context.Context, manager *ModuleManager, key string) error {
@@ -131,8 +131,8 @@ func (m *modulePair) Run(ctx context.Context, manager *ModuleManager, _ string) 
 	return m.run.Run(ctx, manager, "")
 }
 
-func (m *modulePair) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
-	return m.setup(ctx, manager)
+func (m *modulePair) Setup(ctx context.Context, manager *ModuleManager, _ string) ([]string, error) {
+	return nil, m.setup(ctx, manager)
 }
 
 func TestRunLatticeSetupFailure(t *testing.T) {
@@ -168,8 +168,8 @@ func TestRunLatticeSetupFailure(t *testing.T) {
 type setupModule struct{ setup setupFunc }
 
 func (m *setupModule) Run(_ context.Context, _ *ModuleManager, _ string) error { return nil }
-func (m *setupModule) Setup(ctx context.Context, manager *ModuleManager, _ string) error {
-	return m.setup(ctx, manager)
+func (m *setupModule) Setup(ctx context.Context, manager *ModuleManager, _ string) ([]string, error) {
+	return nil, m.setup(ctx, manager)
 }
 
 func TestRunLatticeSetupCancellation(t *testing.T) {

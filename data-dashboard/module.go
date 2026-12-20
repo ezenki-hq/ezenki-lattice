@@ -60,24 +60,24 @@ func (m *module) GetAdminPermissionDefinitions() []admin.PermissionDefinition {
 	}
 }
 
-func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key string) error {
+func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key string) ([]string, error) {
 	if key != m.config.PermissionNamespace {
-		return fmt.Errorf("data dashboard module key %q must match PermissionNamespace %q", key, m.config.PermissionNamespace)
+		return nil, fmt.Errorf("data dashboard module key %q must match PermissionNamespace %q", key, m.config.PermissionNamespace)
 	}
 	var selected data.Module
 	if m.config.DataModuleKey != "" {
 		registered, ok := manager.GetModule(m.config.DataModuleKey)
 		if !ok {
-			return fmt.Errorf("configured Data module %q is missing", m.config.DataModuleKey)
+			return nil, fmt.Errorf("configured Data module %q is missing", m.config.DataModuleKey)
 		}
 		selected, ok = registered.(data.Module)
 		if !ok {
-			return fmt.Errorf("configured module %q does not provide Data", m.config.DataModuleKey)
+			return nil, fmt.Errorf("configured module %q does not provide Data", m.config.DataModuleKey)
 		}
 	} else {
 		providers := manager.FindModules[data.Module]()
 		if len(providers) != 1 {
-			return fmt.Errorf("data dashboard requires exactly one Data module (found %d)", len(providers))
+			return nil, fmt.Errorf("data dashboard requires exactly one Data module (found %d)", len(providers))
 		}
 		for _, provider := range providers {
 			selected = provider
@@ -85,7 +85,7 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	}
 	portals := manager.FindModules[dashboard.Module]()
 	if len(portals) != 1 {
-		return fmt.Errorf("data dashboard requires exactly one Dashboard module (found %d)", len(portals))
+		return nil, fmt.Errorf("data dashboard requires exactly one Dashboard module (found %d)", len(portals))
 	}
 	providers := manager.FindModules[FieldRendererProvider]()
 	providerMaps := make(map[string]map[string]FieldRenderer, len(providers))
@@ -99,19 +99,19 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	}
 	renderers, err := qualifyRenderers(providerMaps)
 	if err != nil {
-		return fmt.Errorf("discover data dashboard field renderers: %w", err)
+		return nil, fmt.Errorf("discover data dashboard field renderers: %w", err)
 	}
 	if err := installExplicitCreateCallback(selected.GetDB()); err != nil {
-		return fmt.Errorf("install explicit field create callback: %w", err)
+		return nil, fmt.Errorf("install explicit field create callback: %w", err)
 	}
 	if err := installExplicitUpdateCallback(selected.GetDB()); err != nil {
-		return fmt.Errorf("install explicit field update callback: %w", err)
+		return nil, fmt.Errorf("install explicit field update callback: %w", err)
 	}
 	m.mu.Lock()
 	m.store = selected
 	m.renderers = renderers
 	m.mu.Unlock()
-	return nil
+	return nil, nil
 }
 
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {

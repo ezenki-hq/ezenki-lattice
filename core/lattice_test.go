@@ -284,26 +284,15 @@ func TestRunLatticeEmptyRegistry(t *testing.T) {
 }
 
 func TestRunLatticeWithAlreadyCanceledParent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		parent, cancel := context.WithCancel(t.Context())
-		cancel()
-		started := make(chan error, 1)
-		cleanup := make(chan struct{})
-		release := sync.OnceFunc(func() { close(cleanup) })
-		defer release()
-		worker := moduleFunc(func(ctx context.Context, _ *ModuleManager) error {
-			started <- ctx.Err()
-			<-cleanup
-			return errors.New("cleanup failed")
-		})
-		result := startLattice(parent, map[string]Module{"worker": worker})
-		assertLatticeRunning(t, result)
-		if len(started) != 1 || <-started != context.Canceled {
-			t.Fatal("module did not receive the already-cancelled context")
-		}
-		release()
-		if err := <-result; err != nil {
-			t.Fatalf("RunLattice() = %v with pre-cancelled context, want nil", err)
-		}
-	})
+	parent, cancel := context.WithCancel(t.Context())
+	cancel()
+	called := false
+	worker := moduleFunc(func(context.Context, *ModuleManager) error { called = true; return nil })
+	err := RunLattice(parent, map[string]Module{"worker": worker})
+	if err != nil {
+		t.Fatalf("RunLattice() = %v with pre-cancelled context, want nil", err)
+	}
+	if called {
+		t.Fatal("Run entered with pre-cancelled context")
+	}
 }
