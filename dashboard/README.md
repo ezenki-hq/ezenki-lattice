@@ -33,7 +33,7 @@ if err != nil { return err }
 modules["dashboard"] = ui
 ```
 
-`nil` or empty `EndpointKeys` intentionally follows HTTP mapped-mode skip behavior; otherwise every key must be nonblank and unique and map to a listener in `http.Config.Endpoints`. HTTP maps listener keys to addresses. Use loopback binding for local development; configure TLS or a trusted reverse proxy in production. Forwarded headers must be set only by that proxy. The dashboard does not infer a public scheme from arbitrary forwarded headers. `InsecureCookies` exists for local HTTP only. The dashboard does not run database migrations; the application must migrate `admin.Models()` before Core Setup. JWT logout clears the browser cookie; JWTs are otherwise valid until expiry because the existing Admin API has no token revocation store.
+`nil` or empty `EndpointKeys` intentionally follows HTTP mapped-mode skip behavior; otherwise every key must be nonblank and unique and map to a listener in `http.Config.Endpoints`. HTTP maps listener keys to addresses. Use loopback binding for local development; configure TLS or a trusted reverse proxy in production. Forwarded headers must be set only by that proxy. The dashboard does not infer a public scheme from arbitrary forwarded headers. `InsecureCookies` exists for local HTTP only. Admin schema migration belongs to the Initialize stage; use the deployment patterns in [architectures](../docs/architectures.md). JWT logout clears the browser cookie; JWTs are otherwise valid until expiry because the existing Admin API has no token revocation store.
 
 ## Components
 
@@ -135,7 +135,7 @@ cd dashboard
 go run ./examples/server
 ```
 
-The application migrates Admin tables before `RunLattice`, uses SQLite, listens on `127.0.0.1:8080`, provides `/healthz`, and mounts the dashboard at `/ops/lattice`. `-listen` changes the address. `-dev-http` explicitly enables non-Secure cookies for local HTTP. `LATTICE_ACCESS_TOKEN_LIFETIME` can override the default 30-minute token lifetime for test deployments. No sample production credentials are included. A Go-only consumer can build the example with `go build ./examples/server`; the embedded templates and component assets need no Node installation.
+The example uses SQLite, listens on `127.0.0.1:8080`, provides `/healthz`, and mounts the dashboard at `/ops/lattice`. `-listen` changes the address. `-mode` accepts `standard`, `initialize-only`, or `run-only`; run-only skips schema migration and administrator provisioning. `-dev-http` explicitly enables non-Secure cookies for local HTTP. `LATTICE_ACCESS_TOKEN_LIFETIME` can override the default 30-minute token lifetime for test deployments. Initialization modes require paired `LATTICE_ADMIN_EMAIL` and `LATTICE_ADMIN_PASSWORD`; run-only can omit them. No sample production credentials are included. A Go-only consumer can build the example with `go build ./examples/server`; the embedded templates and component assets need no Node installation.
 
 ## Maintainer frontend build
 

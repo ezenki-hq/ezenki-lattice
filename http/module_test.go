@@ -71,6 +71,23 @@ func TestResolveListeners(t *testing.T) {
 	}
 }
 
+func TestResolveListenerDependenciesUsesRegisteredProviderKeys(t *testing.T) {
+	provider := &testProvider{keys: []string{"public-api"}}
+	deps, err := resolveListenerDependencies(Config{Endpoints: map[string]string{"public-api": "127.0.0.1:0"}}, map[string]HTTPRouteProvider{"custom-routes": provider})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(deps, []string{"custom-routes"}) {
+		t.Fatalf("dependencies=%v", deps)
+	}
+	if provider.registerCalls != 0 {
+		t.Fatal("Setup registered routes before Run")
+	}
+	if _, err := resolveListenerDependencies(Config{Endpoints: map[string]string{"missing": "127.0.0.1:0"}}, map[string]HTTPRouteProvider{"custom-routes": provider}); err == nil {
+		t.Fatal("unknown endpoint accepted")
+	}
+}
+
 func TestInvalidListenerConfiguration(t *testing.T) {
 	for _, port := range []int{-1, 65536} {
 		if _, err := resolveListeners(Config{DefaultPort: port}, nil); err == nil {

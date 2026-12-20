@@ -66,7 +66,7 @@ func main() {
 
 ## Source subscriptions
 
-Implement `EventListener` on a registered module. A nil `GetEventSources` result subscribes to every registered module key. An empty, non-nil slice subscribes to none. A populated slice subscribes to those keys, including the listener's own key. Event snapshots the subscriptions during Setup, so make them available before Setup begins. Event filters only by source. Listeners choose which event types to process.
+Implement `EventListener` on a registered module. A nil `GetEventSources` result subscribes to every registered module key. An empty, non-nil slice subscribes to none. A populated slice subscribes to those keys, including the listener's own key. Event snapshots constructor-ready subscriptions during Setup. Event does not depend on its subscribers: all modules are registered before Setup starts, and Setup order is not dependency order. Event filters only by source. Listeners choose which event types to process. Delivery is process-local and events emitted by a one-shot initialization service are not replayed in runtime services.
 
 ## Context, concurrency, and delivery
 

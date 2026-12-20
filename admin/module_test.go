@@ -9,6 +9,7 @@ import (
 
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/ezenki-hq/ezenki-lattice/data"
+	"github.com/ezenki-hq/ezenki-lattice/event"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -34,9 +35,7 @@ func TestSetupDependenciesAndModelRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	consumer := setupConsumer{t: t}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
-	defer cancel()
-	if err := core.RunLattice(ctx, map[string]core.Module{"data": dataModule, "admin": provider, "consumer": &consumer}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": dataModule, "admin": provider, "consumer": &consumer}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -57,7 +56,7 @@ func TestAdminModelsExcludedFromDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": store, "admin": provider}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": store, "admin": provider}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{modelAdmin, modelRole, modelPermission, modelRoleAssignment, modelRolePermission, modelAuthAttempt} {
@@ -87,7 +86,7 @@ func TestAdminPreRegistrationExclusion(t *testing.T) {
 				t.Fatal(err)
 			}
 			provider, _ := New(testConfig())
-			err = core.RunLattice(runOnceContext(), map[string]core.Module{"data": store, "admin": provider})
+			err = core.RunLattice(context.Background(), map[string]core.Module{"data": store, "admin": provider}, core.InitializeOnlyStrategy)
 			if excluded && err != nil {
 				t.Fatalf("excluded pre-registration rejected: %v", err)
 			}
@@ -113,7 +112,8 @@ func TestBootstrapAndRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": dataModule, "admin": first, "check": bootstrapChecker{t: t, db: db}}); err != nil {
+	ctx, cancel := context.WithCancel(context.Background())
+	if err := core.RunLattice(ctx, map[string]core.Module{"data": dataModule, "admin": first, "check": bootstrapChecker{t: t, db: db, cancel: cancel}}); err != nil {
 		t.Fatal(err)
 	}
 	var count int64
@@ -135,7 +135,7 @@ func TestBootstrapAndRestart(t *testing.T) {
 	oldHash := record.PasswordHash
 	cfg.InitialSuperAdmin.Password = "changed"
 	second, _ := New(cfg)
-	if err := core.RunLattice(runOnceContext(), map[string]core.Module{"data": dataModule, "admin": second}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": dataModule, "admin": second}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 	db.First(&record)
@@ -145,8 +145,9 @@ func TestBootstrapAndRestart(t *testing.T) {
 }
 
 type bootstrapChecker struct {
-	t  *testing.T
-	db *gorm.DB
+	t      *testing.T
+	db     *gorm.DB
+	cancel context.CancelFunc
 }
 
 func (b bootstrapChecker) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
@@ -160,18 +161,15 @@ func (b bootstrapChecker) Run(ctx context.Context, _ *core.ModuleManager, _ stri
 	if permissions < 6 {
 		b.t.Errorf("permissions = %d", permissions)
 	}
+	b.cancel()
 	return nil
-}
-
-func runOnceContext() context.Context {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	_ = cancel
-	return ctx
 }
 
 type setupConsumer struct{ t *testing.T }
 
-func (c *setupConsumer) Setup(context.Context, *core.ModuleManager, string) error { return nil }
+func (c *setupConsumer) Setup(context.Context, *core.ModuleManager, string) ([]string, error) {
+	return nil, nil
+}
 func (c *setupConsumer) Run(ctx context.Context, manager *core.ModuleManager, _ string) error {
 	mods := manager.FindModules[data.Module]()
 	if len(mods) != 1 {
@@ -221,7 +219,7 @@ func TestBootstrapConflictRollsBack(t *testing.T) {
 	}
 }
 
-func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
+func TestInitializationMigratesAdminModels(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:missing-migration?mode=memory&cache=shared"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -230,8 +228,13 @@ func TestMissingApplicationMigrationFailsSetup(t *testing.T) {
 	m, _ := New(testConfig())
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}); err == nil {
-		t.Fatal("Admin Setup accepted missing migration")
+	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m}, core.InitializeOnlyStrategy); err != nil {
+		t.Fatalf("initialize Admin models: %v", err)
+	}
+	for _, model := range Models() {
+		if !db.Migrator().HasTable(model) {
+			t.Errorf("Admin model table %T was not migrated", model)
+		}
 	}
 }
 
@@ -285,4 +288,166 @@ func TestSetupRejectsMissingDuplicateDataAndModelCollision(t *testing.T) {
 			t.Fatal("Setup accepted incompatible Admin model registration")
 		}
 	})
+}
+
+func TestSetupRegistersAdminSchemasWithoutPersistentWrites(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:admin-setup-only?mode=memory&cache=shared"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := data.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := New(testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	strategy := func(ctx context.Context, manager *core.ModuleManager) error {
+		for key, registered := range manager.GetModules() {
+			if setup, ok := registered.(core.SetupModule); ok {
+				if _, err := setup.Setup(ctx, manager, key); err != nil {
+					return err
+				}
+			}
+		}
+		if db.Migrator().HasTable(&AdminPermission{}) {
+			t.Fatal("Setup migrated persistent tables")
+		}
+		var permissions int64
+		if err := db.Model(&AdminPermission{}).Count(&permissions).Error; err == nil || permissions != 0 {
+			t.Fatalf("Setup wrote permissions: count=%d err=%v", permissions, err)
+		}
+		for _, key := range []string{modelAdmin, modelRole, modelPermission, modelRoleAssignment, modelRolePermission, modelAuthAttempt} {
+			if _, ok := store.GetModel(key); !ok {
+				t.Errorf("Setup did not register %q", key)
+			}
+		}
+		return nil
+	}
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"store": store, "admin": provider}, strategy); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type stopRunModule struct {
+	cancel  context.CancelFunc
+	entered chan struct{}
+}
+
+func (m stopRunModule) Run(context.Context, *core.ModuleManager, string) error {
+	close(m.entered)
+	m.cancel()
+	return nil
+}
+
+func TestAdminSetupReturnsActualProviderDependencies(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/dependency-keys.sqlite"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := data.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := testConfig()
+	config.AuthenticationPipeline = []string{"step-custom"}
+	provider, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	permission := &permissionModule{definitions: []PermissionDefinition{{Key: "permission-contributor.read", Name: "Read", Description: "Read billing"}}}
+	modules := map[string]core.Module{"database-custom": store, "event-custom": event.New(), "admin-custom": provider, "step-custom": orderedAuthStep{key: "custom"}, "permission-contributor": permission}
+	var got [][]string
+	strategy := func(ctx context.Context, manager *core.ModuleManager) error {
+		deps, err := provider.Setup(ctx, manager, "admin-custom")
+		if err != nil {
+			return err
+		}
+		got = append(got, deps)
+		graph := make(map[string][]string)
+		for key := range manager.GetModules() {
+			graph[key] = nil
+		}
+		graph["admin-custom"] = deps
+		_, err = core.ResolveDependencies(graph)
+		return err
+	}
+	if err := core.RunLattice(context.Background(), modules, strategy); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("setup result count=%d", len(got))
+	}
+	seen := make(map[string]bool)
+	for _, key := range got[0] {
+		seen[key] = true
+	}
+	for _, key := range []string{"database-custom", "event-custom", "step-custom"} {
+		if !seen[key] {
+			t.Errorf("dependency %q missing from %v", key, got[0])
+		}
+	}
+	if seen["permission-contributor"] {
+		t.Fatalf("permission metadata contributor introduced reverse dependency: %v", got[0])
+	}
+}
+
+func TestRepeatedInitializationPreservesBootstrapCredentials(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/repeat-init.sqlite"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig()
+	cfg.InitialSuperAdmin = &InitialSuperAdminConfig{Email: "root@example.com", Name: "Root", Password: "first-password"}
+	for range 2 {
+		store, err := data.New(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		provider, err := New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := core.RunLattice(context.Background(), map[string]core.Module{"database": store, "admin": provider}, core.InitializeOnlyStrategy); err != nil {
+			t.Fatal(err)
+		}
+		cfg.InitialSuperAdmin.Password = "second-password"
+	}
+	var admins []adminRecord
+	if err := db.Find(&admins).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(admins) != 1 || !verifyPassword(admins[0].PasswordHash, "first-password") {
+		t.Fatalf("repeat initialization changed bootstrap credentials: %+v", admins)
+	}
+}
+
+func TestRunOnlySkipsPersistentInitialization(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/runtime-only.sqlite"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := data.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := New(testConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	entered := make(chan struct{})
+	err = core.RunLattice(ctx, map[string]core.Module{"database": store, "admin": provider, "stop": stopRunModule{cancel, entered}}, core.RunOnlyStrategy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	default:
+		t.Fatal("runtime module did not start")
+	}
+	if db.Migrator().HasTable(&AdminPermission{}) {
+		t.Fatal("run-only mode migrated Admin tables")
+	}
 }

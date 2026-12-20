@@ -112,18 +112,26 @@ func (*Module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil
 }
-func (*Module) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
-	registered, ok := manager.GetModule("data")
-	store, dataOK := registered.(data.Module)
-	if !ok || !dataOK {
-		return fmt.Errorf("example models require the data module")
+func (*Module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
+	providers := manager.FindModules[data.Module]()
+	if len(providers) != 1 {
+		return nil, fmt.Errorf("example models require exactly one data module (found %d)", len(providers))
 	}
-	return store.AddModels(map[string]any{
+	var dataKey string
+	var store data.Module
+	for key, provider := range providers {
+		dataKey, store = key, provider
+	}
+	err := store.AddModels(map[string]any{
 		"example.categories": &Category{}, "example.products": &Product{}, "example.orders": &Order{},
 		"example.pages": &Page{}, "example.api-connections": &APIConnection{}, "example.audit-events": &AuditEvent{},
 		"example.regional-codes": &RegionalCode{},
 		"example.excluded":       data.ModelRegistration{Model: &ExcludedExample{}, DashboardExcluded: true},
 	})
+	if err != nil {
+		return nil, err
+	}
+	return []string{dataKey}, nil
 }
 
 type RendererModule struct{}

@@ -51,7 +51,7 @@ type module struct {
 // New creates an Event module that discovers listeners during Setup.
 func New() core.Module { return &module{} }
 
-func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
+func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	listeners := manager.FindModules[EventListener]()
 	registry := &listenerRegistry{sources: make(map[string][]registration)}
 	for key, listener := range listeners {
@@ -71,7 +71,7 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 		}
 	}
 	m.registry.Store(registry)
-	return nil
+	return nil, nil
 }
 
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {

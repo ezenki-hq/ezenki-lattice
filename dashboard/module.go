@@ -49,38 +49,40 @@ func New(config Config) (Module, error) {
 
 func (m *module) GetEndpointKeys() []string { return append([]string(nil), m.config.EndpointKeys...) }
 
-func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
+func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	providers := manager.FindModules[admin.AdminProvider]()
 	var selected admin.AdminProvider
+	selectedKey := m.config.AdminModuleKey
 	if m.config.AdminModuleKey != "" {
 		module, ok := manager.GetModule(m.config.AdminModuleKey)
 		if !ok {
-			return fmt.Errorf("configured Admin module %q is missing", m.config.AdminModuleKey)
+			return nil, fmt.Errorf("configured Admin module %q is missing", m.config.AdminModuleKey)
 		}
 		var okAdmin bool
 		selected, okAdmin = module.(admin.AdminProvider)
 		if !okAdmin {
-			return fmt.Errorf("configured module %q does not provide Admin", m.config.AdminModuleKey)
+			return nil, fmt.Errorf("configured module %q does not provide Admin", m.config.AdminModuleKey)
 		}
 	} else if len(providers) != 1 {
-		return fmt.Errorf("dashboard requires exactly one Admin provider (found %d)", len(providers))
+		return nil, fmt.Errorf("dashboard requires exactly one Admin provider (found %d)", len(providers))
 	} else {
-		for _, provider := range providers {
+		for key, provider := range providers {
+			selectedKey = key
 			selected = provider
 		}
 	}
 	search, ok := selected.(admin.AdminSearchProvider)
 	if !ok {
-		return fmt.Errorf("selected Admin provider does not implement AdminSearchProvider")
+		return nil, fmt.Errorf("selected Admin provider does not implement AdminSearchProvider")
 	}
 	components, err := discoverComponents(manager, m.config, selected, search)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	router := chi.NewRouter()
 	allNavigation, err := navigationItems(components, m.config.BasePath, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	homeURL, _ := resolveURL(m.config.BasePath, "overview")
 	allNavigation = append([]NavigationItem{{ComponentID: "", ProviderKey: "dashboard", NavigationEntry: NavigationEntry{ID: "overview", Label: "Overview", Icon: "home", Group: "Main", GroupOrder: 0}, URL: homeURL, IconGlyph: iconGlyph("home")}}, allNavigation...)
@@ -95,11 +97,11 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 			allScripts = appendUnique(allScripts, assetURL(m.config.BasePath, component.component.ID(), name))
 		}
 		if err := validateAssetEntries(component.resources.Assets, append(append([]string{}, component.resources.Stylesheets...), component.resources.Scripts...)); err != nil {
-			return fmt.Errorf("component %q assets: %w", component.component.ID(), err)
+			return nil, fmt.Errorf("component %q assets: %w", component.component.ID(), err)
 		}
 		assets, err := assetHandler(m.config.BasePath+"/assets/components/"+component.component.ID()+"/", component.resources.Assets, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		router.Mount("/assets/components/"+component.component.ID(), assets)
 	}
@@ -109,11 +111,11 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	}
 	dist, err := fs.Sub(embeddedFiles, "static/dist")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sharedAssets, err := assetHandler(m.config.BasePath+"/assets/dashboard/", dist, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	router.Mount("/assets/dashboard", sharedAssets)
 	router.Mount("/assets/branding", brandingHandler(m.config.BasePath+"/assets/branding/", m.config.Branding))
@@ -127,14 +129,14 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	router.Post("/logout", m.logout)
 	actions, err := m.prepareActions(router)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, m.config.BasePath+"/"+m.config.DefaultLandingPage, http.StatusSeeOther)
 	})
 	landing, _ := validateRelativeURL(m.config.DefaultLandingPage)
 	if !routeMatches(router, "GET", "/"+strings.TrimPrefix(landing.Path, "/")) {
-		return fmt.Errorf("default landing page %q does not match a registered GET route", m.config.DefaultLandingPage)
+		return nil, fmt.Errorf("default landing page %q does not match a registered GET route", m.config.DefaultLandingPage)
 	}
 	m.mu.Lock()
 	m.admin = selected
@@ -146,7 +148,7 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string)
 	m.handler = m.requestHandler(router)
 	m.ready = true
 	m.mu.Unlock()
-	return nil
+	return []string{selectedKey}, nil
 }
 
 func (m *module) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {

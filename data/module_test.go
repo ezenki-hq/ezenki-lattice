@@ -282,7 +282,7 @@ func TestDataRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := module.Run(context.Background(), &core.ModuleManager{}, "test"); err != nil {
+	if err := module.(core.RunModule).Run(context.Background(), &core.ModuleManager{}, "test"); err != nil {
 		t.Fatal(err)
 	}
 }

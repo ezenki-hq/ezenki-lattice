@@ -8,15 +8,23 @@ import (
 
 // Module is a component of a Lattice application. Lattice passes the module's
 // registration key to Run so modules can identify their registered name.
-type Module interface {
-	Run(ctx context.Context, manager *ModuleManager, key string) error
-}
+type Module = any
 
 // SetupModule is an optional lifecycle interface for configuring a module
 // before any registered module enters Run. Lattice passes the module's
 // registration key to Setup.
 type SetupModule interface {
-	Setup(ctx context.Context, manager *ModuleManager, key string) error
+	Setup(ctx context.Context, manager *ModuleManager, key string) ([]string, error)
+}
+
+// InitializeModule optionally provisions persistent state after setup.
+type InitializeModule interface {
+	Initialize(ctx context.Context, manager *ModuleManager, key string) error
+}
+
+// RunModule optionally performs normal long-running module operations.
+type RunModule interface {
+	Run(ctx context.Context, manager *ModuleManager, key string) error
 }
 
 // ModuleManager provides concurrent access to the application's registrations.

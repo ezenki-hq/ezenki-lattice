@@ -25,11 +25,12 @@ func (article *IntegrationArticle) BeforeCreate(*gorm.DB) error {
 
 type modelRegistrar struct{}
 
-func (*modelRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
+func (*modelRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	for _, module := range manager.FindModules[data.Module]() {
-		return module.AddModels(map[string]any{"integration-articles": IntegrationArticle{}})
+		err := module.AddModels(map[string]any{"integration-articles": IntegrationArticle{}})
+		return []string{"data"}, err
 	}
-	return errors.New("data module is missing")
+	return nil, errors.New("data module is missing")
 }
 
 func (*modelRegistrar) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
@@ -99,9 +100,6 @@ func (consumer *databaseConsumer) Run(ctx context.Context, manager *core.ModuleM
 
 func TestCoreDataGORMIntegration(t *testing.T) {
 	db := newDB(t)
-	if err := db.AutoMigrate(&IntegrationArticle{}); err != nil {
-		t.Fatal(err)
-	}
 	dataModule, err := data.New(db)
 	if err != nil {
 		t.Fatal(err)

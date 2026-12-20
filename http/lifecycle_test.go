@@ -40,8 +40,8 @@ func (p *discoveredRoutes) Run(ctx context.Context, _ *core.ModuleManager, _ str
 	<-ctx.Done()
 	return nil
 }
-func (p *discoveredRoutes) Setup(_ context.Context, _ *core.ModuleManager, _ string) error {
-	return nil
+func (p *discoveredRoutes) Setup(_ context.Context, _ *core.ModuleManager, _ string) ([]string, error) {
+	return nil, nil
 }
 
 func TestRunDiscoversProviders(t *testing.T) {
@@ -165,7 +165,7 @@ func TestRunGracefulShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	module := New(Config{Endpoints: map[string]string{"one": addresses[0], "two": addresses[1]}})
-	go func() { done <- module.Run(ctx, &core.ModuleManager{}, "test") }()
+	go func() { done <- module.(core.RunModule).Run(ctx, &core.ModuleManager{}, "test") }()
 	waitFor(t, func() bool {
 		for _, address := range addresses {
 			connection, err := net.DialTimeout("tcp", address, 20*time.Millisecond)
