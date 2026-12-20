@@ -30,10 +30,8 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 	dm, _ := data.New(db)
 	definition := PermissionDefinition{Key: "billing.invoice.read", Name: "Read invoices", Description: "View invoices"}
 	p := &permissionModule{definitions: []PermissionDefinition{definition, definition}}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
 	m, _ := New(testConfig())
-	if err := core.RunLattice(ctx, map[string]core.Module{"data": dm, "admin": m, "billing": p}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": dm, "admin": m, "billing": p}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 	var row AdminPermission
@@ -50,10 +48,8 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 	p.definitions[0].Name = "View invoices"
 	p.definitions[0].Description = "Updated"
 	p.definitions[1] = p.definitions[0]
-	ctx2, cancel2 := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel2()
 	m2, _ := New(testConfig())
-	if err := core.RunLattice(ctx2, map[string]core.Module{"data": dm, "admin": m2, "billing": p}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": dm, "admin": m2, "billing": p}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.First(&row, "key = ?", "billing.invoice.read").Error; err != nil {
@@ -62,10 +58,8 @@ func TestPermissionProviderSyncAndRetention(t *testing.T) {
 	if row.Name != "View invoices" || row.Description != "Updated" {
 		t.Fatalf("metadata not updated: %+v", row)
 	}
-	ctx3, cancel3 := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel3()
 	m3, _ := New(testConfig())
-	if err := core.RunLattice(ctx3, map[string]core.Module{"data": dm, "admin": m3}); err != nil {
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": dm, "admin": m3}, core.InitializeOnlyStrategy); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.First(&row, "key = ?", "billing.invoice.read").Error; err != nil {

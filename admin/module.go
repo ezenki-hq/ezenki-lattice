@@ -160,7 +160,11 @@ func (m *module) Initialize(ctx context.Context, _ *core.ModuleManager, key stri
 			}
 		}
 		var role AdminRole
-		created := tx.Where("id = ?", SuperAdminRoleID).First(&role).Error == gorm.ErrRecordNotFound
+		roleErr := tx.Where("id = ?", SuperAdminRoleID).First(&role).Error
+		created := roleErr == gorm.ErrRecordNotFound
+		if roleErr != nil && !created {
+			return roleErr
+		}
 		if created {
 			role = AdminRole{ID: SuperAdminRoleID, Name: SuperAdminRoleName, Description: "Protected role with implicit access to every permission."}
 			if err := tx.Create(&role).Error; err != nil {

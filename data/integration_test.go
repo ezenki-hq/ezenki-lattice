@@ -100,9 +100,6 @@ func (consumer *databaseConsumer) Run(ctx context.Context, manager *core.ModuleM
 
 func TestCoreDataGORMIntegration(t *testing.T) {
 	db := newDB(t)
-	if err := db.AutoMigrate(&IntegrationArticle{}); err != nil {
-		t.Fatal(err)
-	}
 	dataModule, err := data.New(db)
 	if err != nil {
 		t.Fatal(err)

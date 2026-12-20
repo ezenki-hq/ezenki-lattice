@@ -1,6 +1,6 @@
 # Lattice Data
 
-The Data module gives Lattice modules access to a configured GORM database and a registry of model definitions. Models are ordinary GORM-compatible Go structs. Register them during `Setup`, then discover their definitions and use GORM during `Run`.
+The Data module gives Lattice modules access to a configured GORM database and a registry of model definitions. Models are ordinary GORM-compatible Go structs. Register them during `Setup`; Data migrates all registered models in `Initialize`. Runtime modules use the shared database during `Run`.
 
 ## Installation and checkout development
 
@@ -11,7 +11,7 @@ replace github.com/ezenki-hq/ezenki-lattice/core => ../ezenki-lattice/core
 replace github.com/ezenki-hq/ezenki-lattice/data => ../ezenki-lattice/data
 ```
 
-Published application dependencies need a published, resolvable Core version. Data does not choose a database driver. The application opens GORM with its chosen driver and owns migrations, connection lifetime, and provisioning.
+Published application dependencies need a published, resolvable Core version. Data does not choose a database driver. The application opens GORM with its chosen driver and owns connection lifetime and provisioning. Use initialization-only deployments for shared migrations and run-only deployments for services that must not migrate.
 
 ## Model definitions
 
@@ -25,7 +25,7 @@ Each definition can create a fresh `*T` with `New` and a `*[]T` query destinatio
 
 ## Example
 
-This example opens and migrates SQLite in application code. The registrar discovers Data during Setup and adds a standard Go struct. The client discovers the same Data module during Run and performs both typed and dynamic GORM operations.
+This example opens SQLite in application code. The registrar discovers Data during Setup and adds a standard Go struct. Data migrates the registered model during Initialize; the client discovers the same Data module during Run and performs both typed and dynamic GORM operations.
 
 ```go
 package main
@@ -49,16 +49,12 @@ type Article struct {
 
 type articleRegistrar struct{}
 
-func (*articleRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) error {
-	for _, module := range manager.FindModules[data.Module]() {
-		return module.AddModels(map[string]any{"articles": Article{}})
+func (*articleRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
+	for key, module := range manager.FindModules[data.Module]() {
+		if err := module.AddModels(map[string]any{"articles": Article{}}); err != nil { return nil, err }
+		return []string{key}, nil
 	}
-	return errors.New("data module is missing")
-}
-
-func (*articleRegistrar) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
-	<-ctx.Done()
-	return nil
+	return nil, errors.New("data module is missing")
 }
 
 type client struct{ cancel context.CancelFunc }
@@ -101,9 +97,6 @@ func (c *client) Run(_ context.Context, manager *core.ModuleManager, _ string) e
 func main() {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	if err != nil {
-		log.Fatal(err)
-	}
-	if err := db.AutoMigrate(&Article{}); err != nil {
 		log.Fatal(err)
 	}
 	dataModule, err := data.New(db)
