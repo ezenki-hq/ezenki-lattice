@@ -128,3 +128,21 @@ Run initialization on first deployment and again for application updates that re
 If initialization fails, the service returns an error and the deployment system should keep dependent runtime services from starting. Retry or rollback is coordinated by deployment tooling. Kubernetes Jobs, one-shot containers, and equivalent mechanisms can run this service. Lattice does not orchestrate services, enforce cross-process startup order, signal distributed readiness, or lock shared resources. The deployment system must wait for successful completion before starting or updating corresponding runtime services.
 
 An initialization context cancellation is an error, and initialization-only mode returns rather than waiting for shutdown. Setup or initialization failure prevents later lifecycle stages. Event delivery is in-process; queued bootstrap events are not replayed between the initialization process and runtime processes.
+
+
+## Persistent tasks
+
+Register the Data and Task modules in each process. Task depends on Data for the shared database. The one-shot initialization service runs both with `core.InitializeOnlyStrategy`; runtime publisher and executor services run `core.RunOnlyStrategy`. Publishers register their owning provider under a stable module key even when they do not execute jobs. Executors listen only to locally registered provider queues. A single service can use StandardStrategy with listening enabled.
+
+```go
+// Initialization process: prepares River's tables and returns.
+core.RunLattice(ctx, map[string]core.Module{"data": store, "task": taskModule}, core.InitializeOnlyStrategy)
+
+// Publisher process: same stable "orders" provider key, no local execution.
+core.RunLattice(ctx, map[string]core.Module{"data": store, "task": publishTasks, "orders": orders}, core.RunOnlyStrategy)
+
+// Executor process: listens to its locally registered owner queue.
+core.RunLattice(ctx, map[string]core.Module{"data": store, "task": executeTasks, "orders": orders}, core.RunOnlyStrategy)
+```
+
+See the [Task guide](../task/README.md) for River migrations, database requirements, retry-safe handlers, publishing semantics, executable role examples, and instructions for indexing Lattice and the resolved River source with jCodeMunch.
