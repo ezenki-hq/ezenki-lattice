@@ -1,0 +1,147 @@
+package task
+
+import (
+	"context"
+	"sync"
+)
+
+type publishRequest struct {
+	taskType string
+	payload  []byte
+	options  TaskOptions
+	ctx      context.Context
+	response chan PublishResult
+}
+
+// TaskPublisher is a module-scoped capability assigned by Task during Setup.
+type TaskPublisher struct {
+	requests chan publishRequest
+	ready    chan struct{}
+	stopping chan struct{}
+	drained  chan struct{}
+	mu       sync.Mutex
+	stopped  bool
+	senders  sync.WaitGroup
+	stopOnce sync.Once
+}
+
+func newTaskPublisher() *TaskPublisher {
+	return &TaskPublisher{requests: make(chan publishRequest, 64), ready: make(chan struct{}), stopping: make(chan struct{}), drained: make(chan struct{})}
+}
+func (p *TaskPublisher) markReady() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.stopped {
+		select {
+		case <-p.ready:
+		default:
+			close(p.ready)
+		}
+	}
+}
+func (p *TaskPublisher) stopAdmissions(_ error) {
+	p.stopOnce.Do(func() {
+		p.mu.Lock()
+		p.stopped = true
+		close(p.stopping)
+		p.mu.Unlock()
+		p.senders.Wait()
+		close(p.drained)
+	})
+}
+func (p *TaskPublisher) admit() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stopped {
+		return false
+	}
+	p.senders.Add(1)
+	return true
+}
+
+// Publish waits until River confirms persistence and returns the persisted task ID.
+func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload any, options *TaskOptions) (int64, error) {
+	if p == nil {
+		return 0, ErrNotReady
+	}
+	if ctx == nil {
+		return 0, ErrInvalidInput
+	}
+	encoded, opts, err := snapshotTask(taskType, payload, options)
+	if err != nil {
+		return 0, err
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	select {
+	case <-p.ready:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-p.stopping:
+		return 0, ErrStopped
+	}
+	if !p.admit() {
+		return 0, ErrStopped
+	}
+	reply := make(chan PublishResult, 1)
+	req := publishRequest{taskType: taskType, payload: encoded, options: opts, ctx: ctx, response: reply}
+	select {
+	case p.requests <- req:
+		p.senders.Done()
+	case <-ctx.Done():
+		p.senders.Done()
+		return 0, ctx.Err()
+	case <-p.stopping:
+		p.senders.Done()
+		return 0, ErrStopped
+	}
+	select {
+	case result := <-reply:
+		return result.TaskID, result.Error
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-p.stopping:
+		return 0, ErrStopped
+	}
+}
+
+// PublishAsync returns when the snapshotted request is accepted into the internal channel.
+func (p *TaskPublisher) PublishAsync(ctx context.Context, taskType string, payload any, options *TaskOptions) error {
+	if p == nil {
+		return ErrNotReady
+	}
+	if ctx == nil {
+		return ErrInvalidInput
+	}
+	encoded, opts, err := snapshotTask(taskType, payload, options)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case <-p.ready:
+	case <-ctx.Done():
+		p.senders.Done()
+		return ctx.Err()
+	case <-p.stopping:
+		p.senders.Done()
+		return ErrStopped
+	}
+	if !p.admit() {
+		return ErrStopped
+	}
+	select {
+	case p.requests <- publishRequest{taskType: taskType, payload: encoded, options: opts}:
+		p.senders.Done()
+		return nil
+	case <-ctx.Done():
+		p.senders.Done()
+		return ctx.Err()
+	case <-p.stopping:
+		p.senders.Done()
+		return ErrStopped
+	}
+}

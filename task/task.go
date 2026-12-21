@@ -2,6 +2,7 @@
 package task
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 )
@@ -25,4 +26,10 @@ type TaskOptions struct {
 type PublishResult struct {
 	TaskID int64
 	Error  error
+}
+
+// TaskProvider registers its publisher and processes tasks owned by its module.
+type TaskProvider interface {
+	RegisterTasks(publisher *TaskPublisher)
+	ProcessTask(ctx context.Context, task Task) error
 }
