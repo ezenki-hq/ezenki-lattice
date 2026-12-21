@@ -58,3 +58,5 @@ Ruling: defer River module pins until Task 3 introduces actual imports — `go m
 - [ ] Tasks 5–7 remain. Integration suites and docs/examples are not complete.
 - [x] Task 5: real SQLite and PostgreSQL River lifecycle integration verifies persisted ID/routing, processing, a fail-once retry, max attempts/priority/future scheduling, SQLite JSONB availability, and shutdown. `scripts/test-postgres.sh -count=1 -timeout=90s` and its `-race -count=1 -timeout=120s` run both passed with Postgres 18. Commit recorded in Git.
 - [ ] Tasks 6–7 remain.
+- [x] Task 6: added runnable deployment example and role tests, Task README covering API, semantics, options, retries, lifecycle, both DBs and deployment, root module link, architecture examples and jCodeMunch instructions for Lattice and resolved River source. `go test ./examples/...`, build, full Task tests/vet passed. SQLite single-service confirmed publish+execute and multi-service init+async publisher+separate executor smoke runs passed. Commit recorded in Git.
+- [ ] Task 7: final code review, full branch verification and requirement audit.
