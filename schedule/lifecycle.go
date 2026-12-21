@@ -33,11 +33,11 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 
 func (m *module) schedule(ctx context.Context, action ScheduledAction, invocations *sync.WaitGroup) {
 	for {
-		if ctx.Err() != nil {
+		if contextStopped(ctx) {
 			return
 		}
 		next := action.Next(time.Now().UTC())
-		if ctx.Err() != nil || next == nil {
+		if contextStopped(ctx) || next == nil {
 			return
 		}
 		if delay := time.Until(*next); delay > 0 {
@@ -54,13 +54,13 @@ func (m *module) schedule(ctx context.Context, action ScheduledAction, invocatio
 				return
 			}
 		}
-		if ctx.Err() != nil {
+		if contextStopped(ctx) {
 			return
 		}
 		invocations.Add(1)
 		go func() {
 			defer invocations.Done()
-			if ctx.Err() == nil {
+			if !contextStopped(ctx) {
 				action.Invoke()
 			}
 		}()
@@ -68,3 +68,11 @@ func (m *module) schedule(ctx context.Context, action ScheduledAction, invocatio
 }
 
 var _ Module = (*module)(nil)
+
+func contextStopped(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	deadline, ok := ctx.Deadline()
+	return ok && !time.Now().Before(deadline)
+}

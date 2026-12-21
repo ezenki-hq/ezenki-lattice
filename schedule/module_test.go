@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -112,3 +113,53 @@ func TestRunCannotRepeat(t *testing.T) {
 		t.Fatal("second Run was accepted")
 	}
 }
+
+func TestRegistrationRunRace(t *testing.T) {
+	m := New()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	start := make(chan struct{})
+	nexts := make(chan struct{}, 32)
+	go func() { <-start; done <- m.Run(ctx, nil, "schedule") }()
+	var workers sync.WaitGroup
+	var accepted atomic.Int32
+	for range 32 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			if err := m.Register(&signalSchedule{nexts: nexts}); err == nil {
+				accepted.Add(1)
+			}
+		}()
+	}
+	close(start)
+	workers.Wait()
+	for range accepted.Load() {
+		select {
+		case <-nexts:
+		case <-time.After(time.Second):
+			cancel()
+			<-done
+			t.Fatal("successful registration was absent from Run snapshot")
+		}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+type signalSchedule struct {
+	nexts chan struct{}
+	once  atomic.Bool
+}
+
+func (a *signalSchedule) Next(time.Time) *time.Time {
+	if a.once.Swap(true) {
+		return nil
+	}
+	a.nexts <- struct{}{}
+	return nil
+}
+func (*signalSchedule) Invoke() {}

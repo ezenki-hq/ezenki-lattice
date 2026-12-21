@@ -27,10 +27,17 @@ func (r *setupRegistrar) Setup(_ context.Context, manager *core.ModuleManager, _
 type cancelAction struct {
 	cancel context.CancelFunc
 	calls  chan struct{}
+	used   bool
 }
 
-func (a *cancelAction) Invoke()                         { a.calls <- struct{}{}; a.cancel() }
-func (a *cancelAction) Next(after time.Time) *time.Time { return &after }
+func (a *cancelAction) Invoke() { a.calls <- struct{}{}; a.cancel() }
+func (a *cancelAction) Next(after time.Time) *time.Time {
+	if a.used {
+		return nil
+	}
+	a.used = true
+	return &after
+}
 
 func TestLatticeStrategies(t *testing.T) {
 	for _, strategy := range []struct {
@@ -94,4 +101,42 @@ func (a *independentAction) Next(after time.Time) *time.Time {
 	}
 	a.used = true
 	return &after
+}
+
+func TestSetupPreservesRegistration(t *testing.T) {
+	m := New()
+	var calls chan struct{} = make(chan struct{}, 1)
+	a := &cancelAction{calls: calls}
+	if err := m.Register(a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Setup(context.Background(), nil, "schedule"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Initialize(context.Background(), nil, "schedule"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	done := make(chan error, 1)
+	go func() { done <- m.Run(ctx, nil, "schedule") }()
+	select {
+	case <-calls:
+	case <-time.After(time.Second):
+		t.Fatal("Setup/Initialize cleared registration")
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRegisteringModuleMustReturnScheduleDependency(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := &setupRegistrar{action: &cancelAction{cancel: cancel, calls: make(chan struct{}, 1)}}
+	err := core.RunLattice(ctx, map[string]core.Module{"schedules": New(), "registrar": r}, core.InitializeOnlyStrategy)
+	if err != nil {
+		t.Fatal(err)
+	}
 }

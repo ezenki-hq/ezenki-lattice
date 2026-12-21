@@ -16,8 +16,11 @@ type Module interface {
 	core.SetupModule
 	core.InitializeModule
 	core.RunModule
+	// RegisterInterval schedules action after each positive duration.
 	RegisterInterval(interval time.Duration, action Action) error
+	// RegisterCron schedules action using a standard five-field UTC cron expression.
 	RegisterCron(expression string, action Action) error
+	// Register adds a custom schedule. Duplicate registrations are independent.
 	Register(action ScheduledAction) error
 }
 
