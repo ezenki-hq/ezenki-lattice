@@ -50,3 +50,5 @@ Implementation has started on branch `2026-12-21-ezenki-lattice-task` in `/works
 - [ ] Tasks 2–7 remain.
 
 Ruling: defer River module pins until Task 3 introduces actual imports — `go mod tidy` removes unused direct requirements, while Task 1's compilation-ready isolated project has no River implementation yet; dependency versions will be pinned in the first task that imports them and locked by go.sum — cost if wrong: dependency pin appears later than the plan's Task 1 boundary, with no runtime or compatibility effect.
+- [x] Task 2: added TaskProvider and per-provider publisher channels with unique capacity-one confirmed response channels, async nil responses, snapshots, context-aware admission, cancellation-linked confirmed inserts, detached async inserts, and async failure logging. Targeted/full tests, race tests and vet passed. Commit recorded in Git.
+- [ ] Tasks 3–7 remain.
