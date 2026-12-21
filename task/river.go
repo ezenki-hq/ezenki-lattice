@@ -51,13 +51,16 @@ func queueName(moduleKey string) string {
 	return "task_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(sum[:]))
 }
 
-func newRiverClient(db *gorm.DB, providers map[string]TaskProvider, config Config) (*river.Client[*sql.Tx], *rivermigrate.Migrator[*sql.Tx], error) {
+func newRiverClient(ctx context.Context, db *gorm.DB, providers map[string]TaskProvider, config Config) (*river.Client[*sql.Tx], *rivermigrate.Migrator[*sql.Tx], error) {
 	if db == nil || db.Dialector == nil {
 		return nil, nil, fmt.Errorf("task requires a configured Data database")
 	}
 	pool, err := db.DB()
 	if err != nil {
 		return nil, nil, fmt.Errorf("get Data SQL pool: %w", err)
+	}
+	if err := pool.PingContext(ctx); err != nil {
+		return nil, nil, fmt.Errorf("ping Data SQL pool: %w", err)
 	}
 	return buildRiverClient(pool, db.Dialector.Name(), providers, config)
 }

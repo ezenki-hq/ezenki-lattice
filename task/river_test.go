@@ -57,6 +57,22 @@ func TestWorkerDispatch(t *testing.T) {
 		t.Fatalf("task=%#v", got)
 	}
 }
+func TestWorkerRoutesSameTypeByOwningModule(t *testing.T) {
+	orders, billing := &routingProvider{got: make(chan Task, 1)}, &routingProvider{got: make(chan Task, 1)}
+	w := taskWorker{providers: map[string]TaskProvider{"orders": orders, "billing": billing}}
+	for id, owner := range []string{"orders", "billing"} {
+		job := makeRiverJob(int64(id+1), queueName(owner), taskArgs{Module: owner, Type: "send", Payload: json.RawMessage(`null`)})
+		if err := w.process(context.Background(), job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := <-orders.got; got.Module != "orders" || got.Type != "send" {
+		t.Fatalf("orders task=%#v", got)
+	}
+	if got := <-billing.got; got.Module != "billing" || got.Type != "send" {
+		t.Fatalf("billing task=%#v", got)
+	}
+}
 func TestWorkerRejectsInvalidEnvelope(t *testing.T) {
 	p := &routingProvider{got: make(chan Task, 4)}
 	w := taskWorker{providers: map[string]TaskProvider{"orders": p}}
@@ -80,7 +96,7 @@ func makeRiverJob(id int64, queue string, args taskArgs) *river.Job[taskArgs] {
 }
 
 func TestRiverPreparationBeforeMigrations(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/river.sqlite?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/river.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL"), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +105,7 @@ func TestRiverPreparationBeforeMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	pool.SetMaxOpenConns(1)
-	client, migrator, err := newRiverClient(db, map[string]TaskProvider{}, Config{Listen: true, ShutdownTimeout: time.Second})
+	client, migrator, err := newRiverClient(context.Background(), db, map[string]TaskProvider{}, Config{Listen: true, ShutdownTimeout: time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

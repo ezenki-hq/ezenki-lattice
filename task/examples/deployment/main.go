@@ -42,7 +42,7 @@ func openDatabase(kind, dsn string) (*gorm.DB, error) {
 	switch kind {
 	case "sqlite":
 		if dsn == "" {
-			dsn = "file:tasks.sqlite?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)"
+			dsn = "file:tasks.sqlite?_busy_timeout=5000&_foreign_keys=on&_journal_mode=WAL"
 		}
 		db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 		if err == nil {

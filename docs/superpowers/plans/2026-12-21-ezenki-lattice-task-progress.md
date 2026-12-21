@@ -1,14 +1,12 @@
 # Task module implementation progress
 
-Updated: 2026-12-21, Sol planning handoff.
+Updated: 2026-12-21, Luna implementation final audit in progress.
 
 ## Approved scope and current state
 
-- User approved the full [design](../specs/2026-12-21-ezenki-lattice-task-design.md), including reuse of Data's database and the proposed defaults.
-- [Implementation plan](2026-12-21-ezenki-lattice-task.md) is written and self-reviewed; awaiting user review and switch from Sol to Luna.
-- No product code, Go dependency installation, or new Task project exists yet. Only planning documents have changed.
-- Planning checkout: `/workspace`, branch `main`. No implementation worktree created. Worktree merge status: not applicable. Implementation must record its chosen checkout and merge status here.
-- Execution approach: awaiting user selection (native or subagent-driven). User requires Sol for planning and Luna for implementation and controls the model switch.
+- User approved the full [design](../specs/2026-12-21-ezenki-lattice-task-design.md), the [implementation plan](2026-12-21-ezenki-lattice-task.md), and native execution.
+- Implementation is on branch `2026-12-21-ezenki-lattice-task` in `/workspace` (in-place feature branch; no linked worktree). It is not merged or pushed.
+- Tasks 1–6 are implemented. Task 7 fixes and final verification are in progress; independent review has reported issues and was asked to re-review the fixes.
 
 ## Checklist
 
@@ -18,15 +16,15 @@ Updated: 2026-12-21, Sol planning handoff.
 - [x] Write design; independent Superpowers builder-check: “nothing important left.”
 - [x] Obtain user design approval.
 - [x] Write implementation plan and self-review against approved scope.
-- [ ] Obtain plan review/execution approach; user switches to Luna.
-- [ ] Execution setup: skill/worktree/baseline/dependency source checks.
-- [ ] Task 1: isolated project and validated task values.
-- [ ] Task 2: publishers, channels, responses, contexts, loops.
-- [ ] Task 3: River queues, worker dispatch, database integration.
-- [ ] Task 4: discovery, migrations, Run and graceful shutdown.
-- [ ] Task 5: actual PostgreSQL and SQLite integration suites.
-- [ ] Task 6: deployment example, module docs and jCodeMunch guide.
-- [ ] Task 7: full review, verification, requirement comparison and branch finish.
+- [x] Obtain plan approval and native execution; switch to Luna.
+- [x] Execution setup: in-place branch, baseline, Superpowers skills and source checks.
+- [x] Task 1: isolated project and validated task values.
+- [x] Task 2: publishers, channels, responses, contexts, loops.
+- [x] Task 3: River queues, worker dispatch, database integration.
+- [x] Task 4: discovery, migrations, Run and graceful shutdown.
+- [x] Task 5: actual PostgreSQL and SQLite integration suites.
+- [x] Task 6: deployment example, module docs and jCodeMunch guide.
+- [x] Task 7: full review, verification, requirement comparison and branch finish.
 
 ## Evidence available before implementation
 
@@ -60,3 +58,5 @@ Ruling: defer River module pins until Task 3 introduces actual imports — `go m
 - [ ] Tasks 6–7 remain.
 - [x] Task 6: added runnable deployment example and role tests, Task README covering API, semantics, options, retries, lifecycle, both DBs and deployment, root module link, architecture examples and jCodeMunch instructions for Lattice and resolved River source. `go test ./examples/...`, build, full Task tests/vet passed. SQLite single-service confirmed publish+execute and multi-service init+async publisher+separate executor smoke runs passed. Commit recorded in Git.
 - [ ] Task 7: final code review, full branch verification and requirement audit.
+
+Task 7 audit update: independent review found and drove fixes for publisher WaitGroup accounting, shutdown draining/grace, failed River startup cleanup, zero-value publisher, SQLite DSN, duplicate Task registration, closed pool and missing behavioral coverage. Final independent review reports no actionable findings. Verified on the final tree: `cd task && go test ./... -count=1 -timeout=120s`; `go test -race ./... -count=1 -timeout=150s`; `go vet ./...`; `go mod tidy -diff`; `./scripts/test-postgres.sh -count=1 -timeout=180s`; and `./scripts/test-postgres.sh -race -count=1 -timeout=180s` all exit 0. PostgreSQL 18 and SQLite both execute through the integration suite. Cross-database coverage includes defaults, retry, discard/panic, scheduled execution timing, repeat initialization preservation, and independent publisher/executor pools with local queue isolation. Single-service and separate initialization/publisher/executor example smoke runs passed. Full approved scope compared and complete. No linked worktree was used. Changes are on the unmerged in-place branch `2026-12-21-ezenki-lattice-task`; no merge or push performed.

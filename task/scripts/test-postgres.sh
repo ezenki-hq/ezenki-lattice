@@ -2,6 +2,11 @@
 set -euo pipefail
 container="lattice-task-test-$$"
 port="${LATTICE_TASK_TEST_PORT:-55439}"
+host="${LATTICE_TASK_TEST_HOST:-127.0.0.1}"
+if [[ -z "${LATTICE_TASK_TEST_HOST:-}" && "${DOCKER_HOST:-}" == tcp://* ]]; then
+  host="${DOCKER_HOST#tcp://}"
+  host="${host%%:*}"
+fi
 cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
@@ -11,7 +16,7 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 docker exec "$container" pg_isready -U task-test -d task-test >/dev/null
-export LATTICE_TASK_POSTGRES_URL="postgres://task-test:task-test@dind:${port}/task-test?sslmode=disable"
+export LATTICE_TASK_POSTGRES_URL="postgres://task-test:task-test@${host}:${port}/task-test?sslmode=disable"
 export LATTICE_TASK_REQUIRE_POSTGRES=1
 cd "$(dirname "$0")/.."
 PATH="/usr/local/go/bin:$PATH" go test "$@" ./...

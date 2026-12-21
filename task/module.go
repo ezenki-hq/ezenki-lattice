@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"sort"
 	"sync"
 
@@ -79,15 +78,14 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, _ strin
 	}
 	taskCount := 0
 	for _, other := range manager.GetModules() {
-		v := reflect.ValueOf(other)
-		if v.Kind() == reflect.Pointer && v.Pointer() == reflect.ValueOf(m).Pointer() {
+		if _, ok := other.(*module); ok {
 			taskCount++
 		}
 	}
 	if taskCount > 1 {
 		return nil, fmt.Errorf("Task module instance is registered more than once")
 	}
-	client, migrator, err := newRiverClient(store.GetDB(), providers, m.config)
+	client, migrator, err := newRiverClient(ctx, store.GetDB(), providers, m.config)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ezenki-hq/ezenki-lattice/core"
@@ -15,6 +16,7 @@ import (
 type setupProvider struct {
 	mu        sync.Mutex
 	publisher *TaskPublisher
+	received  atomic.Int64
 }
 
 func (p *setupProvider) RegisterTasks(pub *TaskPublisher) {
@@ -27,7 +29,7 @@ func (p *setupProvider) getPublisher() *TaskPublisher {
 	defer p.mu.Unlock()
 	return p.publisher
 }
-func (*setupProvider) ProcessTask(context.Context, Task) error { return nil }
+func (p *setupProvider) ProcessTask(context.Context, Task) error { p.received.Add(1); return nil }
 func TestSetupDiscovery(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/setup.sqlite"), &gorm.Config{})
 	if err != nil {
@@ -63,6 +65,50 @@ func TestSetupValidation(t *testing.T) {
 	module, _ = New(Config{})
 	if _, err := runSetup(t, map[string]core.Module{"d1": store, "d2": store, "task": module}); err == nil {
 		t.Fatal("multiple Data registrations accepted")
+	}
+}
+func TestSetupRejectsMultipleTaskInstances(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/tasks.sqlite"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, _ := data.New(db)
+	one, two := &setupProvider{}, &setupProvider{}
+	first, _ := New(Config{})
+	second, _ := New(Config{})
+	if _, err := runSetup(t, map[string]core.Module{"store": store, "task-one": first, "task-two": second, "owner": one}); err == nil {
+		t.Fatal("distinct Task instances were accepted")
+	}
+	if one.getPublisher() != nil {
+		t.Fatal("provider callback ran before duplicate validation")
+	}
+	if _, err := runSetup(t, map[string]core.Module{"store": store, "task-one": first, "task-two": first, "owner": two}); err == nil {
+		t.Fatal("repeated Task instance was accepted")
+	}
+	if two.getPublisher() != nil {
+		t.Fatal("provider callback ran before repeated-instance validation")
+	}
+}
+func TestSetupRejectsClosedPool(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/closed.sqlite"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, _ := data.New(db)
+	provider := &setupProvider{}
+	module, _ := New(Config{})
+	if _, err := runSetup(t, map[string]core.Module{"store": store, "task": module, "owner": provider}); err == nil {
+		t.Fatal("closed pool was accepted")
+	}
+	if provider.getPublisher() != nil {
+		t.Fatal("provider callback ran for unusable pool")
 	}
 }
 func runSetup(t *testing.T, modules map[string]core.Module) ([]string, error) {

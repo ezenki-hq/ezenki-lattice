@@ -21,6 +21,7 @@ type TaskPublisher struct {
 	drained  chan struct{}
 	mu       sync.Mutex
 	stopped  bool
+	stopErr  error
 	senders  sync.WaitGroup
 	stopOnce sync.Once
 }
@@ -39,15 +40,27 @@ func (p *TaskPublisher) markReady() {
 		}
 	}
 }
-func (p *TaskPublisher) stopAdmissions(_ error) {
+func (p *TaskPublisher) stopAdmissions(cause error) {
 	p.stopOnce.Do(func() {
 		p.mu.Lock()
 		p.stopped = true
+		p.stopErr = cause
 		close(p.stopping)
 		p.mu.Unlock()
 		p.senders.Wait()
 		close(p.drained)
 	})
+}
+func (p *TaskPublisher) stopError() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stopErr != nil {
+		return p.stopErr
+	}
+	return ErrStopped
+}
+func (p *TaskPublisher) usable() bool {
+	return p != nil && p.requests != nil && p.ready != nil && p.stopping != nil && p.drained != nil
 }
 func (p *TaskPublisher) admit() bool {
 	p.mu.Lock()
@@ -61,7 +74,7 @@ func (p *TaskPublisher) admit() bool {
 
 // Publish waits until River confirms persistence and returns the persisted task ID.
 func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload any, options *TaskOptions) (int64, error) {
-	if p == nil {
+	if !p.usable() {
 		return 0, ErrNotReady
 	}
 	if ctx == nil {
@@ -79,10 +92,10 @@ func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload an
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	case <-p.stopping:
-		return 0, ErrStopped
+		return 0, p.stopError()
 	}
 	if !p.admit() {
-		return 0, ErrStopped
+		return 0, p.stopError()
 	}
 	reply := make(chan PublishResult, 1)
 	req := publishRequest{taskType: taskType, payload: encoded, options: opts, ctx: ctx, response: reply}
@@ -94,7 +107,7 @@ func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload an
 		return 0, ctx.Err()
 	case <-p.stopping:
 		p.senders.Done()
-		return 0, ErrStopped
+		return 0, p.stopError()
 	}
 	select {
 	case result := <-reply:
@@ -108,7 +121,7 @@ func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload an
 
 // PublishAsync returns when the snapshotted request is accepted into the internal channel.
 func (p *TaskPublisher) PublishAsync(ctx context.Context, taskType string, payload any, options *TaskOptions) error {
-	if p == nil {
+	if !p.usable() {
 		return ErrNotReady
 	}
 	if ctx == nil {
@@ -124,14 +137,12 @@ func (p *TaskPublisher) PublishAsync(ctx context.Context, taskType string, paylo
 	select {
 	case <-p.ready:
 	case <-ctx.Done():
-		p.senders.Done()
 		return ctx.Err()
 	case <-p.stopping:
-		p.senders.Done()
-		return ErrStopped
+		return p.stopError()
 	}
 	if !p.admit() {
-		return ErrStopped
+		return p.stopError()
 	}
 	select {
 	case p.requests <- publishRequest{taskType: taskType, payload: encoded, options: opts}:
@@ -142,6 +153,6 @@ func (p *TaskPublisher) PublishAsync(ctx context.Context, taskType string, paylo
 		return ctx.Err()
 	case <-p.stopping:
 		p.senders.Done()
-		return ErrStopped
+		return p.stopError()
 	}
 }
