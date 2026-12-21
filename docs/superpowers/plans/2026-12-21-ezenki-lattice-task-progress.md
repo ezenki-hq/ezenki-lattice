@@ -42,3 +42,11 @@ Updated: 2026-12-21, Sol planning handoff.
 Read user instructions, design, plan, and this progress file. Resume from unchecked steps; do not treat interruptions, context transitions, or completion of one task as completion of the feature. Update this file with tests, commits and remaining steps after each task. Once implementation is authorized and the user has switched to Luna, continue until every task is implemented and verified or a genuine blocker prevents progress.
 
 Whenever asking the user a question, stop immediately and wait for the response before any further commands, edits or investigation. If a worktree is used, report whether it has been merged and give the user the option to merge it.
+
+Implementation has started on branch `2026-12-21-ezenki-lattice-task` in `/workspace` (in-place branch, no linked worktree). Starting commit `665f625`.
+
+- [x] Execution setup, baseline, interface preflight. Core and Data `go test ./...` passed.
+- [x] Task 1: RED tests failed on missing contract/helper definitions; GREEN targeted and full Task tests passed; `go vet ./...` passed. Commit `80e0ab1` (`feat(task): define validated task contracts`).
+- [ ] Tasks 2–7 remain.
+
+Ruling: defer River module pins until Task 3 introduces actual imports — `go mod tidy` removes unused direct requirements, while Task 1's compilation-ready isolated project has no River implementation yet; dependency versions will be pinned in the first task that imports them and locked by go.sum — cost if wrong: dependency pin appears later than the plan's Task 1 boundary, with no runtime or compatibility effect.
