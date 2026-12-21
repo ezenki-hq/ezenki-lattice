@@ -146,3 +146,8 @@ core.RunLattice(ctx, map[string]core.Module{"data": store, "task": executeTasks,
 ```
 
 See the [Task guide](../task/README.md) for River migrations, database requirements, retry-safe handlers, publishing semantics, executable role examples, and instructions for indexing Lattice and the resolved River source with jCodeMunch.
+
+
+## In-process schedules
+
+A service that needs scheduled behavior includes the Schedule module in its module map. Register actions statically during Setup; the registering module discovers Schedule and returns its actual key as a dependency. StandardStrategy and RunOnlyStrategy execute schedules. InitializeOnlyStrategy performs no scheduling because it does not enter Run. Each service runs its own copy of its registered schedules independently, so identical schedules in multiple services execute once per service without distributed coordination. See the [Schedule guide](../schedule/README.md) for duration, cron, custom action, concurrency, and shutdown examples.

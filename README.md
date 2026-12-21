@@ -11,6 +11,7 @@ See [supported deployment architectures](docs/architectures.md) for module lifec
 - [`http/`](http/README.md) hosts Chi and Huma routes from discovered modules on one or more HTTP listeners. It depends on Core, Chi, and Huma.
 
 - [`task/`](task/README.md) persists module-owned tasks with River, supports PostgreSQL and SQLite, and can run as a publisher or executor.
+- [`schedule/`](schedule/README.md) provides static, in-process duration, UTC cron, and custom action scheduling with graceful shutdown.
 - [`event/`](event/README.md) provides asynchronous in-process event publishing and source-key subscriptions. It depends on Core.
 - [`admin/`](admin/README.md) provides administrator authentication, role-based access control, and event integration. It depends on Core and Data, and optionally uses Event.
 - [`dashboard/`](dashboard/README.md) is an independent server-rendered Admin Dashboard with discoverable components, local embedded frontend assets, and an example application. It reuses Core, HTTP, and Admin.
