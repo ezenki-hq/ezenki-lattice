@@ -5,8 +5,7 @@ Updated: 2026-12-21, Luna implementation and verification complete.
 ## Scope and authorization
 
 - The user approved the [Schedule design](../specs/2026-12-21-ezenki-lattice-schedule-design.md) and [implementation plan](2026-12-21-ezenki-lattice-schedule.md), selected native execution in Luna, and chose an isolated worktree.
-- Implementation is in managed worktree `/home/codex/.codex/worktrees/1000/workspace`, based on `070f1a4c02097114a1373e33fd9a733053a79450`. The worktree is not merged. Do not merge or discard without the user's choice.
-- The source checkout `/workspace` remains unchanged after the planning commit.
+- Implementation was completed in managed worktree `/home/codex/.codex/worktrees/1000/workspace`, based on `070f1a4c02097114a1373e33fd9a733053a79450`, and was fast-forward merged into `/workspace` main at `a5e5ab797ab005bf24302eb2335629ef18ec76ab` at the user's explicit request. The managed worktree remains present at the implementation commit.
 
 ## Checklist
 
@@ -52,4 +51,4 @@ Updated: 2026-12-21, Luna implementation and verification complete.
 
 ## Resume rules
 
-The implementation is complete in the isolated worktree, but remains unmerged. If resuming, inspect the live worktree and Git state before acting. Preserve the user's rule that a question blocks all work until answered. Go is installed at `/usr/local/go/bin` and may need to be added to PATH.
+The implementation is complete and merged into `/workspace` main. If resuming, inspect the live worktree and Git state before acting. Preserve the user's rule that a question blocks all work until answered. Go is installed at `/usr/local/go/bin` and may need to be added to PATH.
