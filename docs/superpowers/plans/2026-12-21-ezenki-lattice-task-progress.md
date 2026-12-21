@@ -56,3 +56,5 @@ Ruling: defer River module pins until Task 3 introduces actual imports — `go m
 - [ ] Tasks 4–7 remain.
 - [x] Task 4: Setup discovers exactly one Data module and TaskProviders, assigns distinct stable-key publishers, detects duplicate queue keys and Task instances, returns Data dependency; Initialize applies River migrations; Run supports publish-only/listening modes, readiness, and publisher/River shutdown. Setup and SQLite migration/publisher-only lifecycle tests, full Task tests, race and vet passed. Commit recorded in Git.
 - [ ] Tasks 5–7 remain. Integration suites and docs/examples are not complete.
+- [x] Task 5: real SQLite and PostgreSQL River lifecycle integration verifies persisted ID/routing, processing, a fail-once retry, max attempts/priority/future scheduling, SQLite JSONB availability, and shutdown. `scripts/test-postgres.sh -count=1 -timeout=90s` and its `-race -count=1 -timeout=120s` run both passed with Postgres 18. Commit recorded in Git.
+- [ ] Tasks 6–7 remain.
