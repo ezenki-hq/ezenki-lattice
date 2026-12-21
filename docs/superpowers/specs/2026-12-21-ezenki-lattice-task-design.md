@@ -1,6 +1,6 @@
 # Ezenki Lattice Task module
 
-Status: proposed in Sol; database approach selected by the user. Design approval and an implementation plan are required before Luna implements product code.
+Status: approved by the user in Sol on 2026-12-21. Database approach and proposed defaults are approved. Implementation-plan review and the user's switch to Luna precede product implementation.
 
 ## Intent and scope
 
@@ -17,7 +17,7 @@ No custom execution scheduler, concurrency manager, module-specific concurrency 
 
 Use one private River job kind (`lattice_task`) carrying the owning module key, task type, and JSON payload. A single private River worker dispatches to discovered providers. Every provider has its own queue, publisher, and publishing goroutine. Separate per-provider River worker implementations would duplicate dispatch and expose unnecessary registration machinery.
 
-The following defaults are design proposals: listening is opt-in, request channels have a fixed capacity of 64, shutdown has a configurable 30-second default grace period, and River queues all receive the same fixed internal `MaxWorkers: 100`. River requires a positive explicit queue worker count and has no default for it. This is ordinary River configuration with no per-module knobs or additional execution goroutines.
+The approved defaults are: listening is opt-in, request channels have a fixed capacity of 64, shutdown has a configurable 30-second default grace period, and River queues all receive the same fixed internal `MaxWorkers: 100`. River requires a positive explicit queue worker count and has no default for it. This is ordinary River configuration with no per-module knobs or additional execution goroutines.
 
 ## Public API
 
@@ -164,4 +164,4 @@ Add Task to root README and extend `docs/architectures.md` with focused Task rol
 - Upstream references: [River v0.51.3 source](https://github.com/riverqueue/river/tree/v0.51.3), [database drivers](https://riverqueue.com/docs/database-drivers), [SQLite](https://riverqueue.com/docs/sqlite), [insert-only clients](https://riverqueue.com/docs/insert-only-clients), [migrations](https://riverqueue.com/docs/migrations), [shutdown](https://riverqueue.com/docs/graceful-shutdown). Prefer pinned source when current documentation differs.
 - Planning uses Sol. After design approval, use Superpowers writing-plans to save a complete implementation plan and progress checklist. Tell the user when to switch to Luna; product implementation then follows the approved plan through every task and verification, with remaining work preserved across interruptions.
 - No implementation worktree has been created. If Luna uses one, record branch/path and merged status and give the user the option to merge when verified. Before completion compare actual changes and evidence against the full approved plan and every user requirement.
-- Superpowers builder-check review completed in a fresh agent on 2026-12-21: “nothing important left.” The design remains proposed until the user's approval; no product code has been changed.
+- Superpowers builder-check review completed in a fresh agent on 2026-12-21: “nothing important left.” The user subsequently approved the full design. No product code was changed during design/planning.

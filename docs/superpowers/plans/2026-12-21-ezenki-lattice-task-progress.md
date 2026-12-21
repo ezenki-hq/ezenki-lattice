@@ -1,0 +1,44 @@
+# Task module implementation progress
+
+Updated: 2026-12-21, Sol planning handoff.
+
+## Approved scope and current state
+
+- User approved the full [design](../specs/2026-12-21-ezenki-lattice-task-design.md), including reuse of Data's database and the proposed defaults.
+- [Implementation plan](2026-12-21-ezenki-lattice-task.md) is written and self-reviewed; awaiting user review and switch from Sol to Luna.
+- No product code, Go dependency installation, or new Task project exists yet. Only planning documents have changed.
+- Planning checkout: `/workspace`, branch `main`. No implementation worktree created. Worktree merge status: not applicable. Implementation must record its chosen checkout and merge status here.
+- Execution approach: awaiting user selection (native or subagent-driven). User requires Sol for planning and Luna for implementation and controls the model switch.
+
+## Checklist
+
+- [x] Inspect current Lattice architecture through jCodeMunch and actual source.
+- [x] Inspect River v0.51.3 source/documentation and both database/sql drivers.
+- [x] Resolve database ownership choice: borrow Data's shared pool.
+- [x] Write design; independent Superpowers builder-check: “nothing important left.”
+- [x] Obtain user design approval.
+- [x] Write implementation plan and self-review against approved scope.
+- [ ] Obtain plan review/execution approach; user switches to Luna.
+- [ ] Execution setup: skill/worktree/baseline/dependency source checks.
+- [ ] Task 1: isolated project and validated task values.
+- [ ] Task 2: publishers, channels, responses, contexts, loops.
+- [ ] Task 3: River queues, worker dispatch, database integration.
+- [ ] Task 4: discovery, migrations, Run and graceful shutdown.
+- [ ] Task 5: actual PostgreSQL and SQLite integration suites.
+- [ ] Task 6: deployment example, module docs and jCodeMunch guide.
+- [ ] Task 7: full review, verification, requirement comparison and branch finish.
+
+## Evidence available before implementation
+
+- `/usr/local/go/bin/go version`: go1.27.5 linux/amd64; Go is absent from default PATH.
+- `go test ./...` passed in Core and Data during design research.
+- Docker daemon reported version 28.5.2 and is reachable.
+- River's Go proxy release v0.51.3 corresponds to tag commit `8c5872cab9e69f7832eac75f58e87ec551a51cd6`.
+- Temporary research source lives under `/tmp/lattice-task-research/github.com/riverqueue/`; it is not a repository dependency or a substitute for checking resolved implementation dependencies.
+- Lattice jCodeMunch repo ID: `ezenki-hq/ezenki-lattice`, refreshed during design research. Pinned River research ID: `local/river@v0.51.3-21ab4b40`. Future sessions should discover actual IDs and refresh stale indexes.
+
+## Resume rules
+
+Read user instructions, design, plan, and this progress file. Resume from unchecked steps; do not treat interruptions, context transitions, or completion of one task as completion of the feature. Update this file with tests, commits and remaining steps after each task. Once implementation is authorized and the user has switched to Luna, continue until every task is implemented and verified or a genuine blocker prevents progress.
+
+Whenever asking the user a question, stop immediately and wait for the response before any further commands, edits or investigation. If a worktree is used, report whether it has been merged and give the user the option to merge it.
