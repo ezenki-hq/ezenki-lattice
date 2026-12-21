@@ -54,3 +54,5 @@ Ruling: defer River module pins until Task 3 introduces actual imports — `go m
 - [ ] Tasks 3–7 remain.
 - [x] Task 3: pinned River v0.51.3 and matching database/sql, SQLite drivers; added stable SHA-256/base32 queues, private job/worker validation and dispatch, concrete client/migrator setup over the borrowed GORM pool, PostgreSQL polling mode, local queues only, fixed MaxWorkers 100, no setup migrations. Queue/routing/pre-migration tests, full Task tests and vet passed. Commit recorded in Git.
 - [ ] Tasks 4–7 remain.
+- [x] Task 4: Setup discovers exactly one Data module and TaskProviders, assigns distinct stable-key publishers, detects duplicate queue keys and Task instances, returns Data dependency; Initialize applies River migrations; Run supports publish-only/listening modes, readiness, and publisher/River shutdown. Setup and SQLite migration/publisher-only lifecycle tests, full Task tests, race and vet passed. Commit recorded in Git.
+- [ ] Tasks 5–7 remain. Integration suites and docs/examples are not complete.
