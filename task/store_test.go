@@ -50,7 +50,7 @@ func TestNativeTaskStoreInsertAndClaimRouting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(claimed) != 1 || claimed[0].ID != id || claimed[0].Attempts != 1 || claimed[0].RetryCount != 0 || claimed[0].ClaimToken == "" {
+	if len(claimed) != 1 || claimed[0].ID != id || claimed[0].Attempts != 1 || claimed[0].RetryCount != 0 || claimed[0].ClaimToken == "" || claimed[0].LastAttemptedAt == nil || claimed[0].LastAttemptedAt.IsZero() {
 		t.Fatalf("claimed=%+v", claimed)
 	}
 	var other taskRecord
@@ -148,6 +148,38 @@ func TestNativeStoreFinishRetriesAndFences(t *testing.T) {
 	}
 	if failed.Status != taskFailed || failed.FinishedAt == nil {
 		t.Fatalf("terminal state=%+v", failed)
+	}
+}
+
+func TestNativeStoreSuccessfulRetryRetainsLastError(t *testing.T) {
+	s, db := testStore(t)
+	id, err := s.insert(context.Background(), "orders", "send", json.RawMessage(`null`), TaskOptions{MaxAttempts: 2, Priority: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := s.claim(context.Background(), []string{"orders"}, 1)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("first claim=%+v err=%v", first, err)
+	}
+	if owned, err := s.finish(context.Background(), first[0], errors.New("temporary failure")); err != nil || !owned {
+		t.Fatalf("first finish owned=%v err=%v", owned, err)
+	}
+	if err = db.Model(&taskRecord{}).Where("id = ?", id).Update("next_eligible_at", time.Now().Add(-time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.claim(context.Background(), []string{"orders"}, 1)
+	if err != nil || len(second) != 1 || second[0].RetryCount != 1 {
+		t.Fatalf("retry claim=%+v err=%v", second, err)
+	}
+	if owned, err := s.finish(context.Background(), second[0], nil); err != nil || !owned {
+		t.Fatalf("successful retry owned=%v err=%v", owned, err)
+	}
+	var got taskRecord
+	if err = db.First(&got, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != taskCompleted || got.LastError != "temporary failure" {
+		t.Fatalf("success did not retain last execution error: %+v", got)
 	}
 }
 

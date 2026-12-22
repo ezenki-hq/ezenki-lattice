@@ -29,6 +29,7 @@ func (s *taskStore) insert(ctx context.Context, owner, typ string, payload json.
 	return id, err
 }
 func (s *taskStore) insertTx(ctx context.Context, tx *gorm.DB, owner, typ string, payload json.RawMessage, opts TaskOptions) (int64, error) {
+	tx = tx.WithContext(ctx)
 	if err := data.RequireTransaction(s.db, tx); err != nil {
 		return 0, err
 	}

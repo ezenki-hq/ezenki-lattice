@@ -13,6 +13,31 @@ type slowLeaseProvider struct {
 	done    chan struct{}
 }
 
+type panicLeaseProvider struct{}
+
+func (panicLeaseProvider) RegisterTasks(*TaskPublisher)            {}
+func (panicLeaseProvider) ProcessTask(context.Context, Task) error { panic("handler crashed") }
+
+func TestHandlerPanicIsPersistedAsFailure(t *testing.T) {
+	s, db := testStore(t)
+	id, err := s.insert(context.Background(), "orders", "panic", json.RawMessage(`null`), TaskOptions{MaxAttempts: 1, Priority: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.claim(context.Background(), []string{"orders"}, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("claim=%+v err=%v", rows, err)
+	}
+	runAttempt(context.Background(), s, panicLeaseProvider{}, rows[0])
+	var got taskRecord
+	if err = db.First(&got, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != taskFailed || got.LastError != "task handler panic" {
+		t.Fatalf("panic result was not persisted: %+v", got)
+	}
+}
+
 func (p *slowLeaseProvider) RegisterTasks(*TaskPublisher) {}
 func (p *slowLeaseProvider) ProcessTask(ctx context.Context, _ Task) error {
 	close(p.started)
