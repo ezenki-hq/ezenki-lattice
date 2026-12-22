@@ -28,3 +28,8 @@ Read the approved design and implementation plan with this file. After the user 
 - Branch `2026-12-22-lattice-health-check`; no worktree.
 - Initial focused test run failed on missing New/Config as expected.
 - `cd health && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
+
+## Task 2 evidence
+- Data pool ping probe added without changing Module interface or constructor.
+- `cd data && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5).
+- Focused RED confirmed HealthCheck was missing before implementation.
