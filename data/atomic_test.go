@@ -2,6 +2,7 @@ package data_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/ezenki-hq/ezenki-lattice/data"
 	"gorm.io/driver/sqlite"
@@ -80,4 +81,98 @@ func TestRequireTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = tx.Rollback()
+}
+
+func TestFindAndUpdateConcurrentPools(t *testing.T) {
+	path := t.TempDir() + "/claims.sqlite"
+	open := func() *gorm.DB {
+		db, err := gorm.Open(sqlite.Open("file:"+path+"?_busy_timeout=5000&_journal_mode=WAL"), &gorm.Config{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pool, _ := db.DB()
+		pool.SetMaxOpenConns(2)
+		return db
+	}
+	db1, db2 := open(), open()
+	if err := db1.AutoMigrate(&atomicRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	rows := make([]atomicRecord, 40)
+	for i := range rows {
+		rows[i].State = "ready"
+	}
+	if err := db1.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	ids := make(chan int64, 40)
+	errs := make(chan error, 2)
+	done := make(chan struct{}, 2)
+	claim := func(db *gorm.DB) {
+		defer func() { done <- struct{}{} }()
+		for {
+			var got []atomicRecord
+			n, err := data.FindAndUpdate(db.Model(&atomicRecord{}).Where("state = ?", "ready").Order("id"), &got, map[string]any{"State": "claimed"}, 1)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if n == 0 {
+				return
+			}
+			ids <- got[0].ID
+		}
+	}
+	go claim(db1)
+	go claim(db2)
+	<-done
+	<-done
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	close(ids)
+	seen := map[int64]bool{}
+	for id := range ids {
+		if seen[id] {
+			t.Fatalf("duplicate claim %d", id)
+		}
+		seen[id] = true
+	}
+	if len(seen) != 40 {
+		t.Fatalf("claimed %d rows", len(seen))
+	}
+}
+
+func TestDatabaseClockExpressions(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nowExpr, err := data.DatabaseNow(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterExpr, err := data.DatabaseTimeAfter(db, 500*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var beforeText, afterText string
+	if err = db.Raw("SELECT ?", nowExpr).Scan(&beforeText).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Raw("SELECT ?", afterExpr).Scan(&afterText).Error; err != nil {
+		t.Fatal(err)
+	}
+	before, e1 := time.Parse("2006-01-02 15:04:05.999", beforeText)
+	after, e2 := time.Parse("2006-01-02 15:04:05.999", afterText)
+	if e1 != nil || e2 != nil {
+		t.Fatalf("clock parse before=%q after=%q: %v %v", beforeText, afterText, e1, e2)
+	}
+	if d := after.Sub(before); d < 400*time.Millisecond || d > 700*time.Millisecond {
+		t.Fatalf("offset=%s", d)
+	}
+	if _, err = data.DatabaseTimeAfter(db, -time.Second); err == nil {
+		t.Fatal("negative offset accepted")
+	}
 }
