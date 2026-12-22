@@ -63,6 +63,6 @@ Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_R
 
 - All eight approved plan tasks and their design requirements were audited against the source/test map above.
 - Final PostgreSQL-required normal and race runs passed after the last source changes. Formatting, Data/Task vet and tidy checks, downstream tests/vet, dependency scan, and diff checks passed.
-- Final verification additions are committed as `edd6460 test(task): complete native persistence verification`; the earlier implementation commits remain on the same branch.
-- Final review tests cover listener session cleanup, complete retention behavior, transaction publication shutdown grace/cancellation, handler panic/error metadata, and successful retry state.
+- Final verification additions are committed as `edd6460 test(task): complete native persistence verification`, `3176415 test(data): verify listener cleanup releases session state`, `d1f9275 test(task): cover optional terminal retention`, `7c8f75c fix(task): bound transaction publisher shutdown`, and `f7f6276 fix(task): propagate shutdown context through publish transaction`; the earlier implementation commits remain on the same branch.
+- Final review tests cover listener session cleanup, complete retention behavior, transaction publication shutdown grace/cancellation, handler panic/error metadata, and successful retry state. The final required PostgreSQL normal/race run passed after the transaction-context changes.
 - The branch is not merged. It is in the shared `/workspace` checkout rather than a worktree.
