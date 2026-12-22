@@ -9,17 +9,21 @@ import (
 
 // Task is a persisted task routed to its owning Lattice module.
 type Task struct {
-	ID      int64
-	Module  string
-	Type    string
-	Payload json.RawMessage
+	ID              int64
+	Module          string
+	Type            string
+	Payload         json.RawMessage
+	Attempts        int
+	RetryCount      int
+	LastAttemptedAt time.Time
 }
 
-// TaskOptions overrides River's defaults for one task.
+// TaskOptions configures a persisted task execution policy.
 type TaskOptions struct {
 	ScheduledAt time.Time
 	MaxAttempts int
 	Priority    int
+	RetryDelays []time.Duration
 }
 
 // PublishResult reports the result of one publishing request.

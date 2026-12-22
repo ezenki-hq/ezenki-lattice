@@ -10,7 +10,7 @@ import (
 
 func TestNormalizeConfig(t *testing.T) {
 	got, err := normalizeConfig(Config{})
-	if err != nil || got.Listen || got.ShutdownTimeout != 30*time.Second {
+	if err != nil || got.Listen || got.ShutdownTimeout != 30*time.Second || got.LeaseDuration != 60*time.Second || got.HeartbeatInterval != 15*time.Second || got.RecoveryInterval != 15*time.Second || got.PollInterval != time.Second || got.MaxConcurrentTasks < 1 {
 		t.Fatalf("normalizeConfig = %#v, %v", got, err)
 	}
 	want := 5 * time.Second
@@ -24,7 +24,7 @@ func TestNormalizeConfig(t *testing.T) {
 }
 func TestSnapshotTask(t *testing.T) {
 	payload, options, err := snapshotTask("send", nil, nil)
-	if err != nil || string(payload) != "null" || options != (TaskOptions{}) {
+	if err != nil || string(payload) != "null" || options.Priority != 1 || len(options.RetryDelays) != 1 || options.RetryDelays[0] != 30*time.Second {
 		t.Fatalf("snapshot = %s %#v, %v", payload, options, err)
 	}
 	for _, attempts := range []int{0, 1, 32767} {
@@ -35,14 +35,15 @@ func TestSnapshotTask(t *testing.T) {
 		}
 	}
 	raw := json.RawMessage(`{"x":1}`)
-	opts := &TaskOptions{ScheduledAt: time.Now().Add(-time.Minute), MaxAttempts: 3, Priority: 2}
+	opts := &TaskOptions{ScheduledAt: time.Now().Add(-time.Minute), MaxAttempts: 3, Priority: 2, RetryDelays: []time.Duration{time.Second}}
 	copied, copiedOptions, err := snapshotTask(" Send ", raw, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw[2] = 'z'
 	opts.Priority = 4
-	if string(copied) != `{"x":1}` || copiedOptions.Priority != 2 || copiedOptions.ScheduledAt != opts.ScheduledAt {
+	opts.RetryDelays[0] = 2 * time.Second
+	if string(copied) != `{"x":1}` || copiedOptions.Priority != 2 || copiedOptions.ScheduledAt != opts.ScheduledAt || copiedOptions.RetryDelays[0] != time.Second {
 		t.Fatalf("snapshot changed: %s %#v", copied, copiedOptions)
 	}
 }
@@ -53,7 +54,7 @@ func TestSnapshotTaskRejectsInvalidInput(t *testing.T) {
 		opts      *TaskOptions
 	}{
 		{"empty type", "", nil, nil}, {"blank type", " \t", nil, nil}, {"func", "send", func() {}, nil}, {"nan", "send", math.NaN(), nil}, {"malformed raw json", "send", json.RawMessage(`{`), nil},
-		{"negative attempts", "send", nil, &TaskOptions{MaxAttempts: -1}}, {"too many attempts", "send", nil, &TaskOptions{MaxAttempts: 32768}}, {"negative priority", "send", nil, &TaskOptions{Priority: -1}}, {"high priority", "send", nil, &TaskOptions{Priority: 5}},
+		{"negative attempts", "send", nil, &TaskOptions{MaxAttempts: -1}}, {"negative priority", "send", nil, &TaskOptions{Priority: -1}}, {"high priority", "send", nil, &TaskOptions{Priority: 5}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, _, err := snapshotTask(tc.typ, tc.payload, tc.opts); !errors.Is(err, ErrInvalidInput) {

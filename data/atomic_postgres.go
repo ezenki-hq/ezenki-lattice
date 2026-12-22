@@ -32,7 +32,11 @@ func findAndUpdatePostgres(query *gorm.DB, destination any, updates map[string]a
 		return 0, fmt.Errorf("could not build atomic candidate query")
 	}
 	var qt strings.Builder
-	query.Dialector.QuoteTo(&qt, query.Statement.Table)
+	table := query.Statement.Table
+	if table == "" {
+		table = stmt.Schema.Table
+	}
+	query.Dialector.QuoteTo(&qt, table)
 	cols := make([]string, 0, len(updates))
 	for k := range updates {
 		cols = append(cols, k)
