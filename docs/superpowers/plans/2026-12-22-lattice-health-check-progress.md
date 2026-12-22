@@ -23,3 +23,8 @@
 ## Resume instructions
 
 Read the approved design and implementation plan with this file. After the user approves the plan and switches to Luna, use Superpowers executing-plans, inspect current checkout state, and implement all remaining tasks. Record completed steps, exact verification evidence, commits, and genuine blockers here. Resume unfinished tasks after interruptions; do not treat a phase or context boundary as completion.
+
+## Task 1 evidence
+- Branch `2026-12-22-lattice-health-check`; no worktree.
+- Initial focused test run failed on missing New/Config as expected.
+- `cd health && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
