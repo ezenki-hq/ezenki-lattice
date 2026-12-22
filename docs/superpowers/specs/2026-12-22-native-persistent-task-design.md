@@ -8,11 +8,15 @@ Replace River with native persistent processing of Data-managed task models. Kee
 
 The current Data module accepts an application-supplied GORM database, exposes GetDB, registers models through AddModels during Setup, and AutoMigrates them during Initialize. It has no atomic update or notification facilities today. Task currently builds River clients in Setup, migrates River in Initialize, and runs module-scoped publishing loops with optional execution in Run. Existing examples/tests cover PostgreSQL and SQLite. Core initializes by dependency order and runs modules concurrently with a shared cancellation context. Schedule has no direct Task dependency.
 
-## Approaches
+## Required architecture
 
-1. Recommended: retain GORM and add reusable Data operations for atomic find/update, database time expressions, and notifications. Task owns task policy and scheduling, while Data owns database mechanics. This follows the user's direction to use whatever Data uses and preserves the existing PostgreSQL/SQLite examples.
-2. A PostgreSQL-specific Task repository would be simpler locally but duplicates Data's responsibility and restricts Task independently of Data; rejected by the user's clarification.
-3. A new database abstraction or external queue would add unnecessary infrastructure; rejected.
+Using the existing Data module is mandatory. Extend Data with the reusable atomic find/update, database time, notification, and other database operations required by Task. Task owns task policy and scheduling; Data owns database mechanics. Task uses Data's configured GORM database and does not impose an independent database choice.
+
+## Approaches within that architecture
+
+Expose the new operations as reusable helpers in the Data package accepting its configured GORM handle, including caller transactions. This preserves the existing data.Module interface while extending Data's functionality. Adding the operations directly to data.Module is also possible, but would require updating every implementation of that interface without improving the transaction integration. The helper approach is the design's implementation choice; using Data itself is a fixed requirement.
+
+A separate Task database repository, a replacement database abstraction, and an external queue are outside the required architecture.
 
 Data initially implements the required atomic guarantees for the existing PostgreSQL and SQLite paths. Other GORM drivers remain usable for existing Data operations; unsupported atomic capabilities return explicit Data errors rather than silently using unsafe claims. Additional driver support belongs in Data. Task never tests the dialect itself.
 
