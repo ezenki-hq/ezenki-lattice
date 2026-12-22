@@ -1,6 +1,6 @@
 # Native persistent Task progress
 
-Updated: 2026-12-22. Sol planning complete; Luna implementation has not started.
+Updated: 2026-12-22. Luna implementation started; Data Task 1 is in progress.
 
 ## Authorization and handoff
 
@@ -9,8 +9,8 @@ The user approved the native persistent Task design after explicitly requiring t
 - Design: `docs/superpowers/specs/2026-12-22-native-persistent-task-design.md`.
 - Plan: `docs/superpowers/plans/2026-12-22-native-persistent-task.md`.
 - Planning checkout: `/workspace`, branch `main`.
-- No implementation worktree has been created; no merge action is applicable yet.
-- No product code, dependencies, or database schema has been changed during planning.
+- Implementation branch: `native-persistent-task` at `/workspace`, based on `d2f82f81e3409f30e1aefd6109498cd067b8972c`. It is a branch in the shared checkout, not a linked worktree; it has not been merged.
+- Product edits are now underway in Data atomic helper files. No River removal or Task lifecycle changes have started.
 
 ## Completed planning
 
@@ -23,7 +23,7 @@ The user approved the native persistent Task design after explicitly requiring t
 
 ## Implementation checklist
 
-- [ ] Baselines and implementation checkout/worktree setup in Luna; record path, branch, base commit and baseline results.
+- [x] Baseline and implementation branch setup: `/workspace`, branch `native-persistent-task`, base `d2f82f8`; `go test ./... -count=1` passed in Data and Task before edits.
 - [ ] Task 1: Data atomic mutation, bounded delete, database clock, transaction validation.
 - [ ] Task 2: Data transactional notifications and PostgreSQL listener lifecycle.
 - [ ] Task 3: Task model, native store, options/config, retry policy.
@@ -38,4 +38,4 @@ The user approved the native persistent Task design after explicitly requiring t
 
 Planning documents pass `git diff --check`. No product tests have been run during planning. Establish baselines during implementation and record exact commands/results here; PostgreSQL tests must run in required mode and cannot be counted as verified when skipped. Go may need `/usr/local/go/bin` added to PATH.
 
-All implementation tasks remain. After the user reviews the plan and switches to Luna, execute the plan through completion; update this file and plan checkboxes after each task. Continue tool execution after interruptions from the first unfinished task. Do not treat phase completion, compaction, or context limits as task completion. When asking any user question, stop all work immediately and wait for the response.
+Current next action: finish Data Task 1. Added and committed the Data atomic API, SQLite UPDATE RETURNING path, PostgreSQL CTE with `FOR UPDATE SKIP LOCKED`, and database clock expressions (commits `9d98873`, `abaeec6`). `TestFindAndUpdateReturnsUpdatedRows` was observed failing before SQLite implementation, then passed after it. Current `go test ./...` in Data passes. Still required in Task 1: expanded bounds/order/validation/concurrency tests, bounded delete, transaction validation, clock tests and required real PostgreSQL verification. No PostgreSQL server test has run yet. Then proceed Tasks 2–8. After a shell command uses PATH=/usr/local/go/bin, gofmt must also use that PATH (gofmt was initially unavailable in default PATH). The worktree is clean no more: inspect current diff before continuing. Continue all tasks to completion; user authorized implementation and tests.
