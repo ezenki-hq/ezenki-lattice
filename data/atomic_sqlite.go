@@ -20,8 +20,8 @@ func findAndUpdateSQLite(query *gorm.DB, destination any, updates map[string]any
 		return 0, fmt.Errorf("atomic update requires deterministic ordering")
 	}
 	pk := stmt.Schema.PrioritizedPrimaryField.DBName
-	candidate := query.Session(&gorm.Session{NewDB: true}).Model(model).Select(pk).Limit(limit)
-	result := query.Session(&gorm.Session{NewDB: true}).Model(destination).Table(stmt.Schema.Table).
+	candidate := query.Session(&gorm.Session{}).Model(model).Select(pk).Limit(limit)
+	result := query.Session(&gorm.Session{}).Model(destination).Table(stmt.Schema.Table).
 		Where(pk+" IN (?)", candidate).Clauses(clause.Returning{}).Updates(updates)
 	if result.Error != nil {
 		return 0, result.Error

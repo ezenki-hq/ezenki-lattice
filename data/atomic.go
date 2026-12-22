@@ -65,3 +65,30 @@ func quotedColumn(db *gorm.DB, name string) (string, error) {
 	db.Dialector.QuoteTo(&quoted, field.DBName)
 	return quoted.String(), nil
 }
+
+// DeleteBatch atomically deletes at most limit rows from an ordered model scope.
+func DeleteBatch(query *gorm.DB, limit int) (int64, error) {
+	if query == nil || query.Statement == nil || query.Statement.Model == nil {
+		return 0, fmt.Errorf("batch delete requires a model query")
+	}
+	if limit < 0 {
+		return 0, fmt.Errorf("batch delete limit cannot be negative")
+	}
+	if limit == 0 {
+		return 0, nil
+	}
+	stmt := &gorm.Statement{DB: query}
+	if err := stmt.Parse(query.Statement.Model); err != nil {
+		return 0, err
+	}
+	if len(stmt.Schema.PrimaryFields) != 1 {
+		return 0, fmt.Errorf("batch delete requires one primary key")
+	}
+	if query.Statement.Clauses["ORDER BY"].Name == "" {
+		return 0, fmt.Errorf("batch delete requires deterministic ordering")
+	}
+	pk := stmt.Schema.PrioritizedPrimaryField.DBName
+	candidate := query.Session(&gorm.Session{}).Model(query.Statement.Model).Select(pk).Limit(limit)
+	result := query.Session(&gorm.Session{}).Where(pk+" IN (?)", candidate).Delete(query.Statement.Model)
+	return result.RowsAffected, result.Error
+}
