@@ -176,3 +176,48 @@ func TestDatabaseClockExpressions(t *testing.T) {
 		t.Fatal("negative offset accepted")
 	}
 }
+
+func TestAtomicUpdateValidationAndZeroLimit(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&atomicRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []atomicRecord{{ID: 99, State: "stale"}}
+	n, err := data.FindAndUpdate(db.Model(&atomicRecord{}).Order("id"), &rows, map[string]any{"State": "claimed"}, 0)
+	if err != nil || n != 0 || len(rows) != 0 {
+		t.Fatalf("zero n=%d rows=%v err=%v", n, rows, err)
+	}
+	if _, err = data.FindAndUpdate(db.Model(&atomicRecord{}).Order("id"), &rows, map[string]any{"State": "claimed"}, -1); err == nil {
+		t.Fatal("negative limit accepted")
+	}
+	if _, err = data.FindAndUpdate(db.Model(&atomicRecord{}), &rows, map[string]any{"State": "claimed"}, 1); err == nil {
+		t.Fatal("unordered claim accepted")
+	}
+	if _, err = data.FindAndUpdate(db.Model(&atomicRecord{}).Order("id"), &rows, map[string]any{"Unknown": "claimed"}, 1); err == nil {
+		t.Fatal("unknown field accepted")
+	}
+	if _, err = data.DeleteBatch(db.Model(&atomicRecord{}).Order("id"), -1); err == nil {
+		t.Fatal("negative delete limit accepted")
+	}
+}
+
+func TestFindAndUpdateCustomTableName(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Table("quoted_atomic_table").AutoMigrate(&atomicRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Table("quoted_atomic_table").Create(&atomicRecord{State: "ready"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	var changed []atomicRecord
+	n, err := data.FindAndUpdate(db.Table("quoted_atomic_table").Model(&atomicRecord{}).Where("state = ?", "ready").Order("id"), &changed, map[string]any{"State": "claimed"}, 1)
+	if err != nil || n != 1 || changed[0].State != "claimed" {
+		t.Fatalf("n=%d rows=%+v err=%v", n, changed, err)
+	}
+}
