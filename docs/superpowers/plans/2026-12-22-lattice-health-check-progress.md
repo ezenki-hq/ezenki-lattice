@@ -61,3 +61,8 @@ Read the approved design and implementation plan with this file. After the user 
 - Full SQLite/Admin/Dashboard integration test covers unauthenticated access, successful Super Admin single-check action, valid CSRF, and an account with no permissions denied on both GET and direct POST without invoking checks.
 - An initial integration-test 403 was traced to an HTML-escaped CSRF value; test helper now HTML-unescapes it, matching Dashboard's existing auth tests. No Dashboard production CSRF behavior changed.
 - `cd health-dashboard && go test ./... && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
+
+## Task 8 evidence
+- Root README and deployment architecture guide now document the three modules, accepted HTTP dependency direction, five native probe meanings, single-service use, separated API/admin/worker services, and lack of cross-service aggregation.
+- Added a two-registration-map isolation composition test proving instance-local names and unknown remote names. `cd health-dashboard && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
+- Full Core Standard/RunOnly/InitializeOnly composition remains for Task 9 audit; see plan coverage before completion.
