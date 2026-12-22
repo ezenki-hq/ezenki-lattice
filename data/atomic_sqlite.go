@@ -21,7 +21,7 @@ func findAndUpdateSQLite(query *gorm.DB, destination any, updates map[string]any
 	}
 	pk := stmt.Schema.PrioritizedPrimaryField.DBName
 	candidate := query.Session(&gorm.Session{}).Model(model).Select(pk).Limit(limit)
-	result := query.Session(&gorm.Session{}).Model(destination).Table(stmt.Schema.Table).
+	result := query.Session(&gorm.Session{}).Model(destination).Table(query.Statement.Table).
 		Where(pk+" IN (?)", candidate).Clauses(clause.Returning{}).Updates(updates)
 	if result.Error != nil {
 		return 0, result.Error

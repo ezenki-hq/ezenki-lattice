@@ -5,6 +5,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -26,12 +27,12 @@ func findAndUpdatePostgres(query *gorm.DB, destination any, updates map[string]a
 	if candidate.Error != nil {
 		return 0, candidate.Error
 	}
-	candidateSQL := candidate.Statement.SQL.String()
+	candidateSQL := regexp.MustCompile(`\$[0-9]+`).ReplaceAllString(candidate.Statement.SQL.String(), "?")
 	if candidateSQL == "" {
 		return 0, fmt.Errorf("could not build atomic candidate query")
 	}
 	var qt strings.Builder
-	query.Dialector.QuoteTo(&qt, stmt.Schema.Table)
+	query.Dialector.QuoteTo(&qt, query.Statement.Table)
 	cols := make([]string, 0, len(updates))
 	for k := range updates {
 		cols = append(cols, k)
