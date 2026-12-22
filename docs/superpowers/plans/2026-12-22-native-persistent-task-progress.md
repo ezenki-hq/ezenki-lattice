@@ -56,6 +56,9 @@ Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_R
 - A process-crash integration test uses a child test process and SQLite file, then waits for natural lease expiry. PostgreSQL separately verifies cross-instance claim and recovery fencing with independent pools.
 - The design/plan do not guarantee exactly-once side effects. Handlers must remain idempotent.
 
-## Next action
+## Completion
 
-Run final formatting/tidy/diff/dependency checks, mark all eight plan tasks complete, commit the final test and progress changes, then report the branch and unmerged status with the option to merge.
+- All eight approved plan tasks and their design requirements were audited against the source/test map above.
+- Final PostgreSQL-required normal and race runs passed after the last source changes. Formatting, Data/Task vet and tidy checks, downstream tests/vet, dependency scan, and diff checks passed.
+- Final verification additions are committed as `edd6460 test(task): complete native persistence verification`; the earlier implementation commits remain on the same branch.
+- The branch is not merged. It is in the shared `/workspace` checkout rather than a worktree.
