@@ -28,6 +28,7 @@ type TaskPublisher struct {
 	stopOnce   sync.Once
 	lifeCtx    context.Context
 	lifeCancel context.CancelFunc
+	txCalls    sync.WaitGroup
 	txInsert   txInsertTaskFunc
 }
 
@@ -51,12 +52,24 @@ func (p *TaskPublisher) stopAdmissions(cause error) {
 		p.mu.Lock()
 		p.stopped = true
 		p.stopErr = cause
-		p.lifeCancel()
 		close(p.stopping)
 		p.mu.Unlock()
 		p.senders.Wait()
 		close(p.drained)
 	})
+}
+
+// cancelOperations is called only after graceful drain expires or completes.
+func (p *TaskPublisher) cancelOperations() { p.lifeCancel() }
+
+func (p *TaskPublisher) admitTransaction() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.stopped {
+		return false
+	}
+	p.txCalls.Add(1)
+	return true
 }
 func (p *TaskPublisher) stopError() error {
 	p.mu.Lock()
@@ -189,18 +202,13 @@ func (p *TaskPublisher) PublishTx(ctx context.Context, tx *gorm.DB, taskType str
 	case <-p.stopping:
 		return 0, p.stopError()
 	}
-	if !p.admit() {
+	if !p.admitTransaction() {
 		return 0, p.stopError()
 	}
-	defer p.senders.Done()
-	result := make(chan PublishResult, 1)
+	defer p.txCalls.Done()
 	insertCtx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(context.Background(), func() {})
-	_ = stop
-	// Stop admissions joins this synchronous operation; its caller context remains authoritative.
+	stop := context.AfterFunc(p.lifeCtx, cancel)
+	defer func() { stop(); cancel() }()
 	id, err := p.txInsert(insertCtx, tx, taskType, encoded, opts)
-	cancel()
-	result <- PublishResult{TaskID: id, Error: err}
-	published := <-result
-	return published.TaskID, published.Error
+	return id, err
 }

@@ -8,6 +8,7 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"testing"
+	"time"
 )
 
 func TestPublishTxCommitAndRollback(t *testing.T) {
@@ -87,4 +88,59 @@ func TestPublishTxRejectsInvalidAndStopped(t *testing.T) {
 		t.Fatalf("stopped: %v", err)
 	}
 	_ = tx.Rollback()
+}
+
+func TestPublishTxGracefulDrainThenDeadlineCancellation(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/txshutdown.sqlite?_busy_timeout=5000"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&taskRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	tx := db.Begin()
+	if tx.Error != nil {
+		t.Fatal(tx.Error)
+	}
+	p := newTaskPublisher()
+	entered := make(chan struct{})
+	p.txInsert = func(ctx context.Context, tx *gorm.DB, typ string, payload json.RawMessage, opts TaskOptions) (int64, error) {
+		close(entered)
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}
+	p.markReady()
+	result := make(chan error, 1)
+	go func() {
+		_, e := p.PublishTx(context.Background(), tx, "send", nil, nil)
+		result <- e
+	}()
+	<-entered
+	stopped := make(chan struct{})
+	go func() { p.stopAdmissions(ErrStopped); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stopping admissions waited for admitted transaction work")
+	}
+	select {
+	case err = <-result:
+		t.Fatalf("transaction did not receive graceful drain time: %v", err)
+	default:
+	}
+	p.cancelOperations()
+	select {
+	case err = <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("transaction cancellation error=%v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("deadline cancellation did not join transaction publication")
+	}
+	if err = tx.Exec("SELECT 1").Error; err != nil {
+		t.Fatalf("publisher took transaction ownership: %v", err)
+	}
+	if err = tx.Rollback().Error; err != nil {
+		t.Fatal(err)
+	}
 }

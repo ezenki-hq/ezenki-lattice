@@ -84,6 +84,13 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 	defer shutdownCancel()
 	pubFinished := make(chan struct{})
 	go func() { pubWG.Wait(); close(pubFinished) }()
+	txFinished := make(chan struct{})
+	go func() {
+		for _, p := range publishers {
+			p.txCalls.Wait()
+		}
+		close(txFinished)
+	}()
 	waitAll := func() bool {
 		select {
 		case <-pubFinished:
@@ -104,13 +111,22 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 				return false
 			}
 		}
+		select {
+		case <-txFinished:
+		case <-shutdownCtx.Done():
+			return false
+		}
 		return true
 	}
 	graceful := waitAll()
 	if !graceful {
 		cancelExecution()
 		cancelPublish()
+		for _, p := range publishers {
+			p.cancelOperations()
+		}
 		<-pubFinished
+		<-txFinished
 		if execDone != nil {
 			<-execDone
 		}
@@ -120,6 +136,9 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 	} else {
 		cancelExecution()
 		cancelPublish()
+		for _, p := range publishers {
+			p.cancelOperations()
+		}
 	}
 	close(pubErr)
 	for err := range pubErr {
