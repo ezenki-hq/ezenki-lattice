@@ -69,22 +69,7 @@ func (e *executor) execute(ctx context.Context, record taskRecord) {
 	if !ok {
 		return
 	}
-	task := Task{ID: record.ID, Module: record.Module, Type: record.Type, Payload: append([]byte(nil), record.Payload...), Attempts: record.Attempts, RetryCount: record.Attempts - 1}
-	if record.LastAttemptedAt != nil {
-		task.LastAttemptedAt = *record.LastAttemptedAt
-	}
-	var result error
-	func() {
-		defer func() {
-			if recovered := recover(); recovered != nil {
-				result = panicError(recovered)
-			}
-		}()
-		result = provider.ProcessTask(ctx, task)
-	}()
-	if _, err := e.store.finish(context.Background(), record, result); err != nil {
-		log.Printf("task result persistence failed: id=%d error=%v", record.ID, err)
-	}
+	runAttempt(ctx, e.store, provider, record)
 }
 func panicError(value any) error { return &handlerPanic{value: value} }
 
