@@ -49,3 +49,9 @@ Read the approved design and implementation plan with this file. After the user 
 - HTTP tracks active listener state atomically after all binds and clears it when Run context cancellation begins and on Run exit.
 - `cd http && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5).
 - Added lifecycle test proving healthy only while serving and unhealthy before graceful shutdown completes.
+
+## Task 6 evidence
+- Added independent Health HTTP module; HTTP discovers the route provider while the integration declares only Health as its lifecycle dependency.
+- `GET /health` always exists; `GET /health/{module}` is startup optional and disabled by default. Both return safe plain-text status with no-store. Individual unknown names return 404.
+- `cd health-http && go test ./... && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
+- Focused RED first confirmed module/New/Config absent after dependency manifest setup. Tests cover enabled/disabled and healthy/unhealthy plus unknown status/body.
