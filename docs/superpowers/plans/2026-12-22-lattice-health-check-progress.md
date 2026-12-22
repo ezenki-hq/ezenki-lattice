@@ -44,3 +44,8 @@ Read the approved design and implementation plan with this file. After the user 
 - Task health readiness is separate from the existing Run restart guard, becomes true after publishers are ready, and clears on Run exit. The probe performs a bounded read of the task table.
 - `cd task && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5), including examples.
 - Focused lifecycle/storage/cancellation test and README added.
+
+## Task 5 evidence
+- HTTP tracks active listener state atomically after all binds and clears it when Run context cancellation begins and on Run exit.
+- `cd http && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5).
+- Added lifecycle test proving healthy only while serving and unhealthy before graceful shutdown completes.
