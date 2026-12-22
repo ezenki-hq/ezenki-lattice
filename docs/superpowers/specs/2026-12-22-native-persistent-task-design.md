@@ -1,6 +1,6 @@
 # Native persistent Task design
 
-Status: proposed; awaiting user approval. Implementation must run in Luna after the user switches models. Planning and design run in Sol.
+Status: approved by the user on 2026-12-22, including the mandatory Data architecture clarification. Implementation must run in Luna after the user switches models. Planning and design run in Sol.
 
 ## Intent and constraints
 
