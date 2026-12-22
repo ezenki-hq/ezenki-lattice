@@ -55,3 +55,9 @@ Read the approved design and implementation plan with this file. After the user 
 - `GET /health` always exists; `GET /health/{module}` is startup optional and disabled by default. Both return safe plain-text status with no-store. Individual unknown names return 404.
 - `cd health-http && go test ./... && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
 - Focused RED first confirmed module/New/Config absent after dependency manifest setup. Tests cover enabled/disabled and healthy/unhealthy plus unknown status/body.
+
+## Task 7 evidence
+- Health Dashboard component declares read/run permissions, GET list does not execute checks, and explicit CSRF-protected POST actions run all or one module. Results are request-local and template escaped.
+- Full SQLite/Admin/Dashboard integration test covers unauthenticated access, successful Super Admin single-check action, valid CSRF, and an account with no permissions denied on both GET and direct POST without invoking checks.
+- An initial integration-test 403 was traced to an HTML-escaped CSRF value; test helper now HTML-unescapes it, matching Dashboard's existing auth tests. No Dashboard production CSRF behavior changed.
+- `cd health-dashboard && go test ./... && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
