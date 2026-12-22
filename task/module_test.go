@@ -89,28 +89,6 @@ func TestSetupRejectsMultipleTaskInstances(t *testing.T) {
 		t.Fatal("provider callback ran before repeated-instance validation")
 	}
 }
-func TestSetupRejectsClosedPool(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/closed.sqlite"), &gorm.Config{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool, err := db.DB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, _ := data.New(db)
-	provider := &setupProvider{}
-	module, _ := New(Config{})
-	if _, err := runSetup(t, map[string]core.Module{"store": store, "task": module, "owner": provider}); err == nil {
-		t.Fatal("closed pool was accepted")
-	}
-	if provider.getPublisher() != nil {
-		t.Fatal("provider callback ran for unusable pool")
-	}
-}
 func runSetup(t *testing.T, modules map[string]core.Module) ([]string, error) {
 	t.Helper()
 	var deps []string

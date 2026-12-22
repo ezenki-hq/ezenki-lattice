@@ -3,24 +3,19 @@ package task
 import (
 	"context"
 	"fmt"
+	"github.com/ezenki-hq/ezenki-lattice/core"
+	"github.com/ezenki-hq/ezenki-lattice/data"
 	"log"
 	"sync"
 	"time"
-
-	"github.com/ezenki-hq/ezenki-lattice/core"
-	"github.com/riverqueue/river/rivermigrate"
 )
 
 func (m *module) Initialize(ctx context.Context, _ *core.ModuleManager, key string) error {
 	m.mu.Lock()
-	migrator := m.migrator
 	ready := m.setup
 	m.mu.Unlock()
-	if !ready || migrator == nil {
+	if !ready {
 		return fmt.Errorf("module %q: Task is not set up", key)
-	}
-	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
-		return fmt.Errorf("module %q migrate River: %w", key, err)
 	}
 	return ctx.Err()
 }
@@ -31,49 +26,48 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 		return fmt.Errorf("module %q: Task is not ready or already ran", key)
 	}
 	m.run = true
-	if err := ctx.Err(); err != nil {
-		publishers := m.publishers
-		m.mu.Unlock()
-		for _, p := range publishers {
-			p.stopAdmissions(ErrStopped)
-		}
-		return nil
-	}
-	publishCtx, cancelPublish := context.WithCancel(context.Background())
 	publishers := m.publishers
 	insert := m.insert
-	client := m.client
+	store := m.native
+	providers := m.providers
 	listen := m.config.Listen
 	timeout := m.config.ShutdownTimeout
 	m.mu.Unlock()
-	startCtx, cancelStart := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	loopsDone := make(chan struct{})
-	done := make(chan error, len(publishers))
+	publishCtx, cancelPublish := context.WithCancel(context.Background())
+	var pubWG sync.WaitGroup
+	pubErr := make(chan error, len(publishers))
 	for owner, p := range publishers {
 		owner, p := owner, p
-		wg.Go(func() { done <- runPublisher(publishCtx, owner, p, insert) })
+		pubWG.Add(1)
+		go func() { defer pubWG.Done(); pubErr <- runPublisher(publishCtx, owner, p, insert) }()
 	}
-	go func() { wg.Wait(); close(loopsDone) }()
-	if listen && len(publishers) > 0 {
-		started := make(chan error, 1)
-		go func() { started <- client.Start(startCtx) }()
-		select {
-		case err := <-started:
-			if err != nil {
-				cancelStart()
-				m.failStartup(publishers, err, cancelPublish, loopsDone, started, client, true)
-				return fmt.Errorf("module %q start River: %w", key, err)
-			}
-		case <-time.After(10 * time.Second):
-			cancelStart()
-			m.failStartup(publishers, context.DeadlineExceeded, cancelPublish, loopsDone, started, client, false)
-			return fmt.Errorf("module %q start River timed out", key)
-		case <-ctx.Done():
-			cancelStart()
-			m.failStartup(publishers, ctx.Err(), cancelPublish, loopsDone, started, client, false)
-			return nil
+	claimCtx, cancelClaim := context.WithCancel(context.Background())
+	executionCtx, cancelExecution := context.WithCancel(context.Background())
+	var execDone chan error
+	var maintDone chan struct{}
+	var sub data.Subscription
+	if listen && len(providers) > 0 {
+		wake := make(chan struct{}, 1)
+		if subscription, err := data.Listen(claimCtx, m.db, "lattice_task_ready"); err != nil {
+			log.Printf("task notifications unavailable; polling enabled: %v", err)
+		} else {
+			sub = subscription
+			go func() {
+				for n := range subscription.Notifications() {
+					if n.Reconnected || containsOwner(providers, n.Payload) {
+						select {
+						case wake <- struct{}{}:
+						default:
+						}
+					}
+				}
+			}()
 		}
+		executor := newExecutor(store, providers, m.config)
+		execDone = make(chan error, 1)
+		go func() { execDone <- executor.run(claimCtx, executionCtx, wake) }()
+		maintDone = make(chan struct{})
+		go m.maintain(claimCtx, store, providers, maintDone)
 	}
 	for _, p := range publishers {
 		p.markReady()
@@ -82,86 +76,82 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 	for _, p := range publishers {
 		p.stopAdmissions(ErrStopped)
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	var stopErr error
-	var stopDone chan error
-	stopDoneReceived := false
-	if listen && len(publishers) > 0 {
-		stopDone = make(chan error, 1)
-		go func() { stopDone <- client.Stop(shutdownCtx) }()
+	cancelClaim()
+	if sub != nil {
+		_ = sub.Close()
+	}
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), timeout)
+	defer shutdownCancel()
+	pubFinished := make(chan struct{})
+	go func() { pubWG.Wait(); close(pubFinished) }()
+	waitAll := func() bool {
 		select {
-		case stopErr = <-stopDone:
-			stopDoneReceived = true
-		case <-loopsDone:
-			select {
-			case stopErr = <-stopDone:
-				stopDoneReceived = true
-			case <-shutdownCtx.Done():
-				stopErr = shutdownCtx.Err()
-			}
+		case <-pubFinished:
 		case <-shutdownCtx.Done():
-			stopErr = shutdownCtx.Err()
+			return false
 		}
-	}
-	select {
-	case <-loopsDone:
-	case <-shutdownCtx.Done():
-		if stopErr == nil {
-			stopErr = shutdownCtx.Err()
+		if execDone != nil {
+			select {
+			case <-execDone:
+			case <-shutdownCtx.Done():
+				return false
+			}
 		}
+		if maintDone != nil {
+			select {
+			case <-maintDone:
+			case <-shutdownCtx.Done():
+				return false
+			}
+		}
+		return true
 	}
-	if stopErr != nil {
-		cancelStart()
+	graceful := waitAll()
+	if !graceful {
+		cancelExecution()
 		cancelPublish()
-		if listen && len(publishers) > 0 {
-			if err := client.StopAndCancel(context.Background()); err != nil {
-				stopErr = fmt.Errorf("%w; force stop River: %v", stopErr, err)
-			}
-			if stopDone != nil && !stopDoneReceived {
-				<-stopDone
-				stopDoneReceived = true
-			}
-			if stopped := client.Stopped(); stopped != nil {
-				<-stopped
-			}
+		<-pubFinished
+		if execDone != nil {
+			<-execDone
+		}
+		if maintDone != nil {
+			<-maintDone
 		}
 	} else {
-		cancelStart()
+		cancelExecution()
 		cancelPublish()
 	}
-	<-loopsDone
-	close(done)
-	var drainErr error
-	for err := range done {
+	close(pubErr)
+	for err := range pubErr {
 		if err != nil && err != context.Canceled {
-			log.Printf("task publishing loop stopped: %v", err)
-			if drainErr == nil {
-				drainErr = err
-			}
+			log.Printf("task publisher loop stopped: %v", err)
 		}
-	}
-	if drainErr != nil {
-		log.Printf("task publishing drain failed: %v", drainErr)
-		return fmt.Errorf("module %q drain task publishing: %w", key, drainErr)
-	}
-	if stopErr != nil {
-		log.Printf("task River shutdown failed: %v", stopErr)
-		return fmt.Errorf("module %q stop River: %w", key, stopErr)
 	}
 	return nil
 }
-func (m *module) failStartup(publishers map[string]*TaskPublisher, cause error, cancel context.CancelFunc, loopsDone <-chan struct{}, started <-chan error, client interface{ Stopped() <-chan struct{} }, startReturned bool) {
-	for _, p := range publishers {
-		p.stopAdmissions(cause)
+func (m *module) maintain(ctx context.Context, store *taskStore, providers map[string]TaskProvider, done chan struct{}) {
+	defer close(done)
+	ticker := time.NewTicker(m.config.RecoveryInterval)
+	defer ticker.Stop()
+	owners := make([]string, 0, len(providers))
+	for owner := range providers {
+		owners = append(owners, owner)
 	}
-	cancel()
-	if !startReturned {
-		if err := <-started; err == nil {
-			if stopped := client.Stopped(); stopped != nil {
-				<-stopped
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if _, err := store.recoverExpired(ctx, owners, 100); err != nil {
+				log.Printf("task lease recovery failed: %v", err)
+			}
+			if _, err := store.cleanup(ctx, 100); err != nil {
+				log.Printf("task retention cleanup failed: %v", err)
 			}
 		}
 	}
-	<-loopsDone
+}
+func containsOwner(providers map[string]TaskProvider, owner string) bool {
+	_, ok := providers[owner]
+	return ok
 }

@@ -7,11 +7,8 @@ import (
 	"sort"
 	"sync"
 
-	"database/sql"
 	"github.com/ezenki-hq/ezenki-lattice/core"
 	"github.com/ezenki-hq/ezenki-lattice/data"
-	"github.com/riverqueue/river"
-	"github.com/riverqueue/river/rivermigrate"
 	"gorm.io/gorm"
 )
 
@@ -29,8 +26,7 @@ type module struct {
 	db         *gorm.DB
 	providers  map[string]TaskProvider
 	publishers map[string]*TaskPublisher
-	client     *river.Client[*sql.Tx]
-	migrator   *rivermigrate.Migrator[*sql.Tx]
+	native     *taskStore
 	insert     insertTaskFunc
 }
 
@@ -85,19 +81,22 @@ func (m *module) Setup(ctx context.Context, manager *core.ModuleManager, _ strin
 	if taskCount > 1 {
 		return nil, fmt.Errorf("Task module instance is registered more than once")
 	}
-	client, migrator, err := newRiverClient(ctx, store.GetDB(), providers, m.config)
+	if err := store.AddModels(map[string]any{"lattice.task.records": data.ModelRegistration{Model: taskRecord{}, DashboardExcluded: true}}); err != nil {
+		return nil, fmt.Errorf("register task model: %w", err)
+	}
+	native, err := newTaskStore(store.GetDB(), m.config)
 	if err != nil {
 		return nil, err
 	}
-	m.db, m.providers, m.publishers, m.client, m.migrator = store.GetDB(), providers, publishers, client, migrator
-	m.insert = func(ctx context.Context, owner, typ string, payload json.RawMessage, options TaskOptions) (int64, error) {
-		opts := &river.InsertOpts{Queue: queueName(owner), ScheduledAt: options.ScheduledAt, MaxAttempts: options.MaxAttempts, Priority: options.Priority}
-		result, err := client.Insert(ctx, taskArgs{Module: owner, Type: typ, Payload: payload}, opts)
-		if err != nil {
-			return 0, err
+	m.db, m.providers, m.publishers, m.native = store.GetDB(), providers, publishers, native
+	m.insert = native.insert
+	for owner, publisher := range publishers {
+		owner := owner
+		publisher.txInsert = func(ctx context.Context, tx *gorm.DB, typ string, payload json.RawMessage, options TaskOptions) (int64, error) {
+			return native.insertTx(ctx, tx, owner, typ, payload, options)
 		}
-		return result.Job.ID, nil
 	}
+
 	m.setup = true
 	for _, key := range keys {
 		providers[key].RegisterTasks(publishers[key])
