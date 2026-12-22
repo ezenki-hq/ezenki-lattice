@@ -141,12 +141,15 @@ func TestRunBindFailure(t *testing.T) {
 	}
 	defer busy.Close()
 	first := freeAddress(t)
-	module := New(Config{Endpoints: map[string]string{"first": first, "busy": busy.Addr().String()}})
+	module := New(Config{Endpoints: map[string]string{"first": first, "busy": busy.Addr().String()}}).(*module)
 	peer := &contextObserver{done: make(chan struct{})}
 	err = core.RunLattice(context.Background(), map[string]core.Module{"http": module, "peer": peer})
 	var opError *net.OpError
 	if !errors.As(err, &opError) || !strings.Contains(err.Error(), "http") || !strings.Contains(err.Error(), busy.Addr().String()) {
 		t.Fatalf("error = %v", err)
+	}
+	if healthErr := module.HealthCheck(context.Background()); healthErr == nil {
+		t.Fatal("HTTP bind failure reported healthy")
 	}
 	select {
 	case <-peer.done:
@@ -164,8 +167,8 @@ func TestRunGracefulShutdown(t *testing.T) {
 	addresses := []string{freeAddress(t), freeAddress(t)}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	module := New(Config{Endpoints: map[string]string{"one": addresses[0], "two": addresses[1]}})
-	go func() { done <- module.(core.RunModule).Run(ctx, &core.ModuleManager{}, "test") }()
+	module := New(Config{Endpoints: map[string]string{"one": addresses[0], "two": addresses[1]}}).(*module)
+	go func() { done <- module.Run(ctx, &core.ModuleManager{}, "test") }()
 	waitFor(t, func() bool {
 		for _, address := range addresses {
 			connection, err := net.DialTimeout("tcp", address, 20*time.Millisecond)
@@ -176,6 +179,9 @@ func TestRunGracefulShutdown(t *testing.T) {
 		}
 		return true
 	})
+	if err := module.HealthCheck(context.Background()); err != nil {
+		t.Fatalf("both active listeners should be healthy: %v", err)
+	}
 	cancel()
 	select {
 	case err := <-done:
@@ -334,9 +340,14 @@ func TestRunUnexpectedServerError(t *testing.T) {
 	defer cancel()
 	server := &http.Server{Handler: http.NotFoundHandler()}
 	peerServer := &http.Server{Handler: http.NotFoundHandler()}
-	err = runServers(ctx, []boundListener{{address: "broken", server: server, listener: listener, shutdownTimeout: time.Second}, {address: peerAddress, server: peerServer, listener: peer, shutdownTimeout: time.Second}})
+	httpModule := &module{}
+	httpModule.healthy.Store(true)
+	err = runServersWithShutdown(ctx, []boundListener{{address: "broken", server: server, listener: listener, shutdownTimeout: time.Second}, {address: peerAddress, server: peerServer, listener: peer, shutdownTimeout: time.Second}}, func() { httpModule.healthy.Store(false) })
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("error %v", err)
+	}
+	if err := httpModule.HealthCheck(context.Background()); err == nil {
+		t.Fatal("serve failure reported healthy")
 	}
 	if connection, dialErr := net.DialTimeout("tcp", peerAddress, 30*time.Millisecond); dialErr == nil {
 		_ = connection.Close()

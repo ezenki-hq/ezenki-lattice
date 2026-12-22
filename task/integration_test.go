@@ -60,16 +60,15 @@ func TestNativeSingleServicePersistenceAndExecution(t *testing.T) {
 	store, _ := data.New(db)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	time.AfterFunc(2*time.Second, cancel)
-	provider := &nativeIntegrationProvider{received: make(chan Task, 1), submit: true, cancel: cancel}
-	module, err := New(Config{Listen: true, MaxConcurrentTasks: 1, PollInterval: 10 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, LeaseDuration: 100 * time.Millisecond, RecoveryInterval: 20 * time.Millisecond})
+	provider := &nativeIntegrationProvider{received: make(chan Task, 1), submit: true}
+	taskModule, err := New(Config{Listen: true, MaxConcurrentTasks: 1, PollInterval: 10 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, LeaseDuration: 100 * time.Millisecond, RecoveryInterval: 20 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = core.RunLattice(ctx, map[string]core.Module{"data": store, "task": module, "orders": provider})
-	if err != nil {
-		t.Fatal(err)
-	}
+	done := make(chan error, 1)
+	go func() {
+		done <- core.RunLattice(ctx, map[string]core.Module{"data": store, "task": taskModule, "orders": provider})
+	}()
 	select {
 	case got := <-provider.received:
 		if got.Module != "orders" || got.Type != "send" || got.Attempts != 1 || got.RetryCount != 0 || string(got.Payload) != `{"value":7}` {
@@ -78,12 +77,26 @@ func TestNativeSingleServicePersistenceAndExecution(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("native task did not execute")
 	}
-	var completed int64
-	if err := db.Model(&taskRecord{}).Where("status = ?", "completed").Count(&completed).Error; err != nil {
-		t.Fatal(err)
+	if err := taskModule.(*module).HealthCheck(context.Background()); err != nil {
+		t.Fatalf("Task unhealthy after publisher/listener readiness: %v", err)
 	}
-	if completed != 1 {
-		t.Fatalf("completed=%d", completed)
+	deadline := time.Now().Add(time.Second)
+	var completed int64
+	for {
+		if err := db.Model(&taskRecord{}).Where("status = ?", "completed").Count(&completed).Error; err != nil {
+			t.Fatal(err)
+		}
+		if completed == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("completed=%d", completed)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 func TestNativeTransactionalPublish(t *testing.T) {

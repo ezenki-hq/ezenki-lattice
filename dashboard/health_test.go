@@ -2,7 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/ezenki-hq/ezenki-lattice/admin"
@@ -31,4 +33,29 @@ func TestHealthCheckDashboardSetupReadiness(t *testing.T) {
 	if err := m.HealthCheck(ctx); err == nil {
 		t.Fatal("canceled check reported healthy")
 	}
+}
+
+func TestHealthCheckDashboardCanceledAndConcurrent(t *testing.T) {
+	m := &module{ready: true, handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := m.HealthCheck(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled health check error=%v", err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 200 {
+				_ = m.HealthCheck(context.Background())
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 200 {
+			m.mu.Lock()
+			m.ready = !m.ready
+			m.mu.Unlock()
+		}
+	})
+	wg.Wait()
 }

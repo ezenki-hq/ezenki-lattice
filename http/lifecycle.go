@@ -23,7 +23,14 @@ type serveResult struct {
 }
 
 func runServers(ctx context.Context, listeners []boundListener) error {
+	return runServersWithShutdown(ctx, listeners, nil)
+}
+
+func runServersWithShutdown(ctx context.Context, listeners []boundListener, onShutdown func()) error {
 	if ctx.Err() != nil {
+		if onShutdown != nil {
+			onShutdown()
+		}
 		for _, listener := range listeners {
 			_ = listener.listener.Close()
 		}
@@ -45,6 +52,9 @@ func runServers(ctx context.Context, listeners []boundListener) error {
 		if !errors.Is(result.err, http.ErrServerClosed) {
 			failure = fmt.Errorf("HTTP server on %q: %w", result.listener.address, result.err)
 		}
+	}
+	if onShutdown != nil {
+		onShutdown()
 	}
 
 	var shutdown sync.WaitGroup

@@ -43,6 +43,28 @@ func TestNegativeTimeoutRejected(t *testing.T) {
 	}
 }
 
+func TestListReturnsSortedOwnedSliceAndCheckAllReturnsOwnedMap(t *testing.T) {
+	checks, _ := New(Config{})
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"z": &probe{}, "a": &probe{}, "health": checks}, core.InitializeOnlyStrategy); err != nil {
+		t.Fatal(err)
+	}
+	names := checks.List()
+	if len(names) != 2 || names[0] != "a" || names[1] != "z" {
+		t.Fatalf("names=%v", names)
+	}
+	names[0] = "changed"
+	if got := checks.List(); got[0] != "a" {
+		t.Fatalf("caller mutation changed registry: %v", got)
+	}
+	results := checks.CheckAll(context.Background())
+	delete(results, "a")
+	results["unexpected"] = HealthCheckResult{Error: errors.New("caller value")}
+	next := checks.CheckAll(context.Background())
+	if len(next) != 2 || next["a"].Error != nil || next["z"].Error != nil {
+		t.Fatalf("caller mutation changed registry/results: %v", next)
+	}
+}
+
 func TestCheckAllEmptyRegistry(t *testing.T) {
 	checks, _ := New(Config{})
 	if err := core.RunLattice(context.Background(), map[string]core.Module{"health": checks}, core.InitializeOnlyStrategy); err != nil {

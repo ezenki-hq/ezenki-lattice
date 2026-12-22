@@ -3,6 +3,8 @@ package healthhttp
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/ezenki-hq/ezenki-lattice/health"
 	"github.com/go-chi/chi/v5"
@@ -10,9 +12,17 @@ import (
 
 func (m *module) one(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "module")
+	// Chi matches against RawPath when it contains an escaped slash and leaves
+	// that escape in the captured parameter. Decode only that case; ordinary
+	// parameters (including a registered literal "%2F") are already decoded.
+	if strings.Contains(strings.ToLower(r.URL.RawPath), "%2f") {
+		if decoded, err := url.PathUnescape(name); err == nil {
+			name = decoded
+		}
+	}
 	result, err := m.checks.Check(r.Context(), name)
 	if errors.Is(err, health.ErrUnknownModule) {
-		http.Error(w, "not found", http.StatusNotFound)
+		statusCode(w, http.StatusNotFound, "not found")
 		return
 	}
 	if err != nil {

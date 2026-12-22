@@ -77,6 +77,9 @@ func (m *module) Run(ctx context.Context, _ *core.ModuleManager, key string) err
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); m.healthReady = false; m.mu.Unlock() }()
 	<-ctx.Done()
+	m.mu.Lock()
+	m.healthReady = false
+	m.mu.Unlock()
 	for _, p := range publishers {
 		p.stopAdmissions(ErrStopped)
 	}

@@ -37,3 +37,5 @@ all := checks.CheckAll(ctx)
 Durations include time through completion or cancellation. Provider errors retain their identity. Checks receive the caller context; with a configured timeout they receive a child context. Providers must honor cancellation and support concurrent calls. A provider that ignores cancellation cannot be forcibly stopped by Go and may continue in its own goroutine after the caller receives a timeout result.
 
 Health only discovers modules in its own Lattice instance. It has no HTTP endpoint, logging, cache, or background polling. See the [HTTP integration](../health-http/README.md) and [dashboard integration](../health-dashboard/README.md).
+
+`ExampleNew` in [`examples_test.go`](examples_test.go) compiles the complete registration and execution flow.

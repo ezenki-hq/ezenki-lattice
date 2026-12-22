@@ -174,7 +174,6 @@ func (m *module) Run(ctx context.Context, manager *core.ModuleManager, _ string)
 		bound = append(bound, boundListener{address: plan.address, server: newServer(plan), listener: listener, shutdownTimeout: plan.config.ShutdownTimeout})
 	}
 	m.healthy.Store(len(bound) > 0)
-	stop := context.AfterFunc(ctx, func() { m.healthy.Store(false) })
-	defer func() { stop(); m.healthy.Store(false) }()
-	return runServers(ctx, bound)
+	defer m.healthy.Store(false)
+	return runServersWithShutdown(ctx, bound, func() { m.healthy.Store(false) })
 }
