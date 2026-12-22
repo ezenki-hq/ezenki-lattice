@@ -23,6 +23,16 @@ Published application dependencies need a published, resolvable Core version. Da
 
 Each definition can create a fresh `*T` with `New` and a `*[]T` query destination with `NewSlice`. `GetValue`, `SetValue`, `GetValues`, and `SetValues` address fields by Go field names. Reads accept values or non-nil pointers. Writes require a non-nil pointer. Helpers include mapped embedded fields, including pointer embeds, and preserve the underlying model type and hooks. They expose raw Go values. GORM applies its configured serializers and field permissions when executing database operations. Invalid instances, unknown fields, and incompatible values return errors. `SetValues` validates the full input before it changes the model.
 
+## Atomic mutations, database time, and notifications
+
+Data provides reusable database operations for modules that coordinate persistent state. `data.FindAndUpdate(query, destination, assignments, limit)` atomically selects and updates a bounded ordered model scope and returns the updated rows. PostgreSQL uses `FOR UPDATE SKIP LOCKED` in an update-returning statement; SQLite uses a bounded `UPDATE ... RETURNING` statement. Queries need an explicit deterministic order and a single primary key. Update assignments use mapped Go field names and bound values or GORM expressions. Unsupported dialects and query shapes return errors. `data.DeleteBatch` removes a bounded ordered model scope.
+
+`data.DatabaseNow` and `data.DatabaseTimeAfter` return expressions evaluated by the database. `data.DatabaseTime(ctx, db)` reads the database's current wall clock as a Go time value. PostgreSQL uses `clock_timestamp()` so a long transaction does not reuse its transaction-start timestamp.
+
+`data.Notify(db, topic, payload)` sends a PostgreSQL wake-up through the supplied GORM handle, so notification delivery follows the surrounding transaction's commit. SQLite treats notifications as a no-op and relies on polling. `data.Listen(ctx, db, topic)` returns a coalescing subscription backed by a borrowed connection from the configured GORM pool. Closing the subscription releases its listener connection; it never closes or reconfigures the application's pool. Listener reconnects include a wake signal so consumers can recheck authoritative database state. Keep polling enabled because notifications are wake-ups rather than durable events.
+
+These operations use the database and naming configuration of the supplied GORM handle, including a caller transaction. `data.RequireTransaction` checks that a live transaction is supplied; callers must derive it from the Data database and own its commit or rollback. Data does not silently retry transaction operations.
+
 ## Example
 
 This example opens SQLite in application code. The registrar discovers Data during Setup and adds a standard Go struct. Data migrates the registered model during Initialize; the client discovers the same Data module during Run and performs both typed and dynamic GORM operations.

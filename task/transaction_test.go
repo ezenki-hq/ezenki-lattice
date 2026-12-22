@@ -15,6 +15,11 @@ func TestPublishTxCommitAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
 	if err = db.AutoMigrate(&taskRecord{}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +51,9 @@ func TestPublishTxCommitAndRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.Model(&taskRecord{}).Count(&count)
-	if count != 0 {
-		t.Fatal("task visible before caller commit")
+	tx.Model(&taskRecord{}).Where("id = ?", id).Count(&count)
+	if count != 1 {
+		t.Fatal("task missing from caller transaction")
 	}
 	if err = tx.Commit().Error; err != nil {
 		t.Fatal(err)

@@ -24,5 +24,8 @@ func RequireTransaction(db, tx *gorm.DB) error {
 	if _, ok := tx.Statement.ConnPool.(*sql.Tx); !ok {
 		return fmt.Errorf("a live database transaction is required")
 	}
+	if err := tx.Session(&gorm.Session{NewDB: true}).Exec("SELECT 1").Error; err != nil {
+		return fmt.Errorf("transaction is not live: %w", err)
+	}
 	return nil
 }

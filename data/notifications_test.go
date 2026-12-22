@@ -150,3 +150,100 @@ func TestPostgresListenerReconnectsAfterBackendTermination(t *testing.T) {
 		t.Fatal("notification after reconnect not delivered")
 	}
 }
+
+func TestNotificationValidationAndCloseReleasesPool(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = data.Notify(db, "bad-topic", "x"); err == nil {
+		t.Fatal("invalid topic accepted")
+	}
+	if err = data.Notify(db, "valid_topic", string(make([]byte, 7901))); err == nil {
+		t.Fatal("oversized payload accepted")
+	}
+	if _, err = data.Listen(context.Background(), db, "bad-topic"); err == nil {
+		t.Fatal("invalid listen topic accepted")
+	}
+}
+
+func TestPostgresSubscriptionCloseReleasesOnlyConnection(t *testing.T) {
+	dsn := os.Getenv("LATTICE_TASK_POSTGRES_URL")
+	if dsn == "" {
+		if os.Getenv("LATTICE_TASK_REQUIRE_POSTGRES") == "1" {
+			t.Fatal("PostgreSQL required but URL missing")
+		}
+		t.Skip("PostgreSQL not configured")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, _ := db.DB()
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
+	sub, err := data.Listen(context.Background(), db, "task_close_pool_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-sub.Notifications():
+	case <-time.After(5 * time.Second):
+		t.Fatal("listener did not connect")
+	}
+	if err = sub.Close(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- db.Exec("SELECT 1").Error }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("listener did not release pool connection")
+	}
+}
+
+func TestPostgresListenerCancellationWhileWaitingForPool(t *testing.T) {
+	dsn := os.Getenv("LATTICE_TASK_POSTGRES_URL")
+	if dsn == "" {
+		if os.Getenv("LATTICE_TASK_REQUIRE_POSTGRES") == "1" {
+			t.Fatal("PostgreSQL required but URL missing")
+		}
+		t.Skip("PostgreSQL not configured")
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, _ := db.DB()
+	defer pool.Close()
+	pool.SetMaxOpenConns(1)
+	held, err := pool.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := data.Listen(context.Background(), db, "task_pool_wait_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	closed := make(chan error, 1)
+	go func() { closed <- sub.Close() }()
+	select {
+	case err = <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("closing listener blocked on pool acquisition")
+	}
+	if err = held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Exec("SELECT 1").Error; err != nil {
+		t.Fatalf("pool unusable after listener cancellation: %v", err)
+	}
+}

@@ -15,6 +15,12 @@ type atomicRecord struct {
 	Count int
 }
 
+type compositeAtomicRecord struct {
+	TenantID int64  `gorm:"primaryKey"`
+	RecordID int64  `gorm:"primaryKey"`
+	State    string `gorm:"not null"`
+}
+
 func TestFindAndUpdateReturnsUpdatedRows(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/atomic.sqlite"), &gorm.Config{})
 	if err != nil {
@@ -81,6 +87,9 @@ func TestRequireTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = tx.Rollback()
+	if err = data.RequireTransaction(db, tx); err == nil {
+		t.Fatal("closed transaction accepted")
+	}
 }
 
 func TestFindAndUpdateConcurrentPools(t *testing.T) {
@@ -201,6 +210,19 @@ func TestAtomicUpdateValidationAndZeroLimit(t *testing.T) {
 	}
 	if _, err = data.DeleteBatch(db.Model(&atomicRecord{}).Order("id"), -1); err == nil {
 		t.Fatal("negative delete limit accepted")
+	}
+	if _, err = data.FindAndUpdate(db.Model(&atomicRecord{}).Offset(1).Order("id"), &rows, map[string]any{"State": "claimed"}, 1); err == nil {
+		t.Fatal("offset scope accepted")
+	}
+	if _, err = data.FindAndUpdate(db.Model(&atomicRecord{}).Joins("INNER JOIN atomic_records AS joined ON joined.id = atomic_records.id").Order("atomic_records.id"), &rows, map[string]any{"State": "claimed"}, 1); err == nil {
+		t.Fatal("join scope accepted")
+	}
+	if err = db.AutoMigrate(&compositeAtomicRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	var composite []compositeAtomicRecord
+	if _, err = data.FindAndUpdate(db.Model(&compositeAtomicRecord{}).Order("tenant_id, record_id"), &composite, map[string]any{"State": "claimed"}, 1); err == nil {
+		t.Fatal("composite primary key accepted")
 	}
 }
 

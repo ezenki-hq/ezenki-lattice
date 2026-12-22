@@ -129,3 +129,62 @@ func TestNativeTransactionalPublish(t *testing.T) {
 		}
 	}
 }
+
+type publisherOnlyProvider struct {
+	publisher *TaskPublisher
+	submitted chan struct{}
+	executed  chan struct{}
+}
+
+func (p *publisherOnlyProvider) RegisterTasks(pub *TaskPublisher) { p.publisher = pub }
+func (p *publisherOnlyProvider) ProcessTask(context.Context, Task) error {
+	close(p.executed)
+	return nil
+}
+func (p *publisherOnlyProvider) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
+	if _, err := p.publisher.Publish(ctx, "send", nil, nil); err != nil {
+		return err
+	}
+	close(p.submitted)
+	<-ctx.Done()
+	return nil
+}
+
+func TestPublisherOnlyPersistsWithoutProcessing(t *testing.T) {
+	db := nativeDB(t)
+	initializer, _ := data.New(db)
+	initTask, _ := New(Config{})
+	if err := core.RunLattice(context.Background(), map[string]core.Module{"data": initializer, "task": initTask}, core.InitializeOnlyStrategy); err != nil {
+		t.Fatal(err)
+	}
+	store, _ := data.New(db)
+	provider := &publisherOnlyProvider{submitted: make(chan struct{}), executed: make(chan struct{})}
+	module, _ := New(Config{Listen: false, PollInterval: 10 * time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- core.RunLattice(ctx, map[string]core.Module{"data": store, "task": module, "orders": provider}, core.RunOnlyStrategy)
+	}()
+	select {
+	case <-provider.submitted:
+	case <-time.After(time.Second):
+		t.Fatal("publisher did not persist its task")
+	}
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-provider.executed:
+		t.Fatal("publisher-only service executed a task")
+	default:
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var record taskRecord
+	if err := db.Where("module = ?", "orders").First(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	if record.Status != taskPending {
+		t.Fatalf("publisher-only task status=%s", record.Status)
+	}
+}

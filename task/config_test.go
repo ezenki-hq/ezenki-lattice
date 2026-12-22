@@ -27,7 +27,7 @@ func TestSnapshotTask(t *testing.T) {
 	if err != nil || string(payload) != "null" || options.Priority != 1 || len(options.RetryDelays) != 1 || options.RetryDelays[0] != 30*time.Second {
 		t.Fatalf("snapshot = %s %#v, %v", payload, options, err)
 	}
-	for _, attempts := range []int{0, 1, 32767} {
+	for _, attempts := range []int{0, 1, 32767, math.MaxInt} {
 		for _, priority := range []int{0, 1, 4} {
 			if _, _, err := snapshotTask("send", true, &TaskOptions{MaxAttempts: attempts, Priority: priority}); err != nil {
 				t.Errorf("valid attempts=%d priority=%d: %v", attempts, priority, err)

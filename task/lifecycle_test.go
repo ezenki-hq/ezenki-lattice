@@ -104,3 +104,32 @@ func TestGracefulShutdownRenewsActiveLease(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestShutdownDeadlineCancelsAndJoinsHandler(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.TempDir()+"/deadline.sqlite?_busy_timeout=5000"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, _ := data.New(db)
+	provider := &drainProvider{started: make(chan struct{}), release: make(chan struct{})}
+	module, _ := New(Config{Listen: true, ShutdownTimeout: 100 * time.Millisecond, MaxConcurrentTasks: 1, PollInterval: 10 * time.Millisecond, LeaseDuration: 200 * time.Millisecond, HeartbeatInterval: 25 * time.Millisecond, RecoveryInterval: time.Second})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- core.RunLattice(ctx, map[string]core.Module{"data": store, "task": module, "orders": provider})
+	}()
+	select {
+	case <-provider.started:
+	case <-time.After(time.Second):
+		t.Fatal("handler did not start")
+	}
+	cancel()
+	select {
+	case err = <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not join cooperative handler after deadline cancellation")
+	}
+}

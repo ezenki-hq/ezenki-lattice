@@ -1,41 +1,61 @@
-# Native persistent Task progress
+# Native persistent Task implementation progress
 
-Updated: 2026-12-22. Luna implementation started; Data Task 1 is in progress.
+Updated: 2026-12-22. All eight implementation tasks are complete; the current verification pass is recorded below.
 
-## Authorization and handoff
+## Authorization and checkout
 
-The user approved the native persistent Task design after explicitly requiring the existing Data module. Database operations required by Task must be added to Data. The user requires Sol for planning and Luna for implementation and switches the model personally. The implementation plan is ready for review; wait for the user's response/model switch before product edits.
+- The user approved the design and implementation plan, required Data as the database module, and authorized implementation plus tests.
+- The implementation is on branch `native-persistent-task` in `/workspace`, based on `d2f82f81e3409f30e1aefd6109498cd067b8972c`.
+- This is the shared checkout, not a linked worktree. The branch has not been merged.
+- No River schema or record migration is provided, as authorized.
 
-- Design: `docs/superpowers/specs/2026-12-22-native-persistent-task-design.md`.
-- Plan: `docs/superpowers/plans/2026-12-22-native-persistent-task.md`.
-- Planning checkout: `/workspace`, branch `main`.
-- Implementation branch: `native-persistent-task` at `/workspace`, based on `d2f82f81e3409f30e1aefd6109498cd067b8972c`. It is a branch in the shared checkout, not a linked worktree; it has not been merged.
-- Product edits are now underway in Data atomic helper files. No River removal or Task lifecycle changes have started.
+## Implementation summary
 
-## Completed planning
+1. **Data atomic operations and time:** added `FindAndUpdate`, `DeleteBatch`, PostgreSQL `FOR UPDATE SKIP LOCKED`/`UPDATE RETURNING`, SQLite bounded `UPDATE RETURNING`, scope/model validation, database wall clock expressions, and live transaction validation.
+2. **Data notifications:** added transaction-scoped PostgreSQL Notify and a borrowed-pool LISTEN subscription with reconnect/backoff/coalescing/cancellation. SQLite reports listener capability unavailable and uses polling.
+3. **Task state and retries:** added a Data-registered GORM task record, routed atomic claims with per-attempt tokens, retry scheduling and metadata, and normalized defaults/options.
+4. **Publishing:** kept confirmed and asynchronous publisher APIs, added synchronous caller-transaction `PublishTx`, and retained owner-scoped publishers.
+5. **Execution:** added Task-wide capacity accounting, registered-owner routing, polling/wake/completion claiming, error-returning handlers, and panic handling.
+6. **Leases and retention:** added heartbeat renewal, fenced completion/retry, expired-attempt recovery, ownership-loss cancellation, and bounded opt-in terminal cleanup.
+7. **Lifecycle and removal:** wired model registration through Data and Lattice lifecycle strategies; added publisher-only and listening roles, graceful drain/renewal, process-crash recovery coverage, PostgreSQL multi-pool claiming/recovery/notification tests, and removed River implementation/tests/dependencies.
+8. **Documentation and examples:** updated Data/Task/root/architecture guidance and deployment examples. Added compile-checked examples for confirmed, asynchronous, transactional, retry/delay, and configuration use.
 
-- [x] Read the superpowers using/brainstorming/writing-plans skills.
-- [x] Review existing Task/Data code, tests, examples, lifecycle strategies, and current documentation.
-- [x] Use jcodemunch route, ranked context, and TaskPublisher/TaskOptions blast-radius analysis; cross-check indexed findings against the checkout.
-- [x] Write and commit the design; required independent builder check reported nothing important left.
-- [x] Correct the design to make Data mandatory and record user approval.
-- [x] Write/self-review a complete implementation plan with fixed interfaces, ordered testable tasks, full requirement coverage, and a final implementation audit.
+## Requirement-to-source/test map
 
-## Implementation checklist
+| Approved behavior | Implementation | Verification |
+| --- | --- | --- |
+| Data-owned atomic claim/update, safe scopes, bounded delete, DB time and live transaction | `data/atomic*.go`, `data/clock.go`, `data/transaction.go` | `data/atomic_test.go`, `data/clock_test.go`, `data/postgres_test.go` |
+| Transactional notify, reconnect, cancellation, connection cleanup, SQLite fallback | `data/notifications*.go` | `data/notifications_test.go` |
+| Persistent task fields, attempts/retries/delay, claim routing and tokens | `task/record.go`, `task/store.go`, `task/retry.go`, `task/config.go` | `task/store_test.go`, `task/retry_test.go`, `task/config_test.go` |
+| Confirmation, fire-and-forget, caller-owned transactions, module-only publishing | `task/publisher.go`, `task/publishing.go`, `task/module.go` | `task/publisher_test.go`, `task/transaction_test.go`, `task/integration_test.go` |
+| Task-wide capacity and only local provider claims | `task/executor.go` | `task/executor_test.go`, PostgreSQL concurrent service test in `task/store_test.go` |
+| Renewable lease, lost-owner cancellation, fenced result, retry recovery and retention | `task/lease.go`, `task/maintenance.go`, `task/store.go` | `task/lease_test.go`, `task/crash_test.go`, PostgreSQL concurrent recovery test |
+| Initialize-only, run-only, single service, publisher-only, graceful and forced shutdown | `task/module.go`, `task/lifecycle.go` | `task/lifecycle_test.go`, `task/integration_test.go` |
+| PostgreSQL committed destination wake-up before fallback poll | `data/notifications_postgres.go`, `task/lifecycle.go` | `TestPostgresNotificationWakesTaskBeforePolling` in `task/store_test.go` |
+| Public guidance and executable API examples | Data/Task READMEs, root README, `docs/architectures.md`, deployment example | `task/examples_test.go`, `task/examples/deployment/main_test.go` |
 
-- [x] Baseline and implementation branch setup: `/workspace`, branch `native-persistent-task`, base `d2f82f8`; `go test ./... -count=1` passed in Data and Task before edits.
-- [ ] Task 1: Data atomic mutation, bounded delete, database clock, transaction validation.
-- [ ] Task 2: Data transactional notifications and PostgreSQL listener lifecycle.
-- [ ] Task 3: Task model, native store, options/config, retry policy.
-- [ ] Task 4: Existing publishing preserved; synchronous PublishTx.
-- [ ] Task 5: Shared execution capacity, handlers, routing and polling.
-- [ ] Task 6: Heartbeats, fenced results, recovery and retention.
-- [ ] Task 7: Native module/lifecycle integration, distributed/crash tests, River code/dependency removal.
-- [ ] Task 8: Public documentation/examples, complete verification and requirement mapping.
-- [ ] Final report including worktree merge state and merge option if applicable.
+Task handlers have at-least-once execution semantics. The Task guide documents idempotency, cancellation, stable module keys, leases, polling, retention, transaction commit semantics, and pool ownership/capacity requirements.
 
-## Evidence and remaining work
+## Verification evidence
 
-Planning documents pass `git diff --check`. No product tests have been run during planning. Establish baselines during implementation and record exact commands/results here; PostgreSQL tests must run in required mode and cannot be counted as verified when skipped. Go may need `/usr/local/go/bin` added to PATH.
+Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_REQUIRE_POSTGRES=1`; it runs both Task and Data against a disposable PostgreSQL 18 container, so PostgreSQL checks were not skipped.
 
-Current next action: finish Data Task 1. Added and committed the Data atomic API, SQLite UPDATE RETURNING path, PostgreSQL CTE with `FOR UPDATE SKIP LOCKED`, and database clock expressions (commits `9d98873`, `abaeec6`). `TestFindAndUpdateReturnsUpdatedRows` was observed failing before SQLite implementation, then passed after it. Current `go test ./...` in Data passes. Added bounded deletion, basic transaction validation, and a SQLite predicate/delete/transaction test (`a70d660`). Data full tests and `go vet ./...` pass. Added independent SQLite pool claiming and database clock offset tests. `go test ./... -count=1`, ten repeated concurrency/clock runs, `go test -race ./...`, and `go vet ./...` passed in Data. Added a required PostgreSQL SKIP LOCKED integration test and PostgreSQL/GORM dependencies. The PostgreSQL test initially exposed wrong table selection and bind ordering; both were fixed. With Docker host `dind`, required PostgreSQL TestPostgresAtomicSkipLocked passes. Full Data tests and race tests pass with `LATTICE_TASK_REQUIRE_POSTGRES=1`, and `go vet ./...` passes. The disposable PostgreSQL container was removed. Added SQLite zero/negative limit, ordering, unknown-field, custom-table and predicate tests; extended `task/scripts/test-postgres.sh` to run Data and Task. The shared PostgreSQL script passed both modules with PostgreSQL required, and Data race/vet checks remain green. Task 1 still needs review for unsupported scopes/composite-key validation and final commit/task checklist audit. Task 2 now has Data Notify/Listen APIs, transactional PostgreSQL NOTIFY, a borrowed-pool pgx listener with reconnect/backoff/coalesced wakes and explicit cancellation/UNLISTEN, plus SQLite polling fallback. PostgreSQL commit/rollback notification tests pass through the shared disposable script; Data race tests and vet pass. Task 2 still needs reconnect/resource-leak tests. Task 3 now has a private GORM task record, native store insertion/transactional notification, routed atomic claims with unique tokens, fenced renewal/result writes, retry delay policy, and the configured defaults. SQLite tests cover routing, transaction rollback and retry exhaustion; the required PostgreSQL script now verifies native task claiming too. Task tests, race tests, vet and the shared PostgreSQL script passed before commit `2b678f5`. Task 3 still needs delayed/retry boundary coverage and Data-owned migration wiring. Task 4 now adds synchronous `TaskPublisher.PublishTx`, with lifecycle cancellation and admission joining, and tests prove caller-owned commit/rollback. Task and Data test/race/vet runs pass. One implementation caveat remains for lifecycle wiring: each publisher must receive its native transaction callback from Task.Setup. Task 5 now has a shared-capacity coordinator, registration-scoped claiming, polling/wake support, handler panic capture, and a capacity/routing test proving concurrency stays at two while an unregistered module remains pending. Full Task tests, race tests and vet pass. Task 5 still needs claim-stop race and cancellation/recovery integration coverage. Task 6 now renews leases during handler execution, cancels on renewal loss, fences final results, recovers expired executions with retry/exhaustion policy, and supports bounded terminal retention cleanup. Tests cover renewal beyond original expiry, loss cancellation, stale result rejection, recovery, and cleanup. Full Task tests, race tests, and vet pass. Task 6 still needs concurrent recovery and shutdown integration tests. Task 7 wires Data model registration/migration, native store callbacks, publisher-only and listening roles, notification filtering with polling fallback, shared-capacity execution, maintenance, graceful lease-renewing shutdown, and removes River implementation/tests/dependencies. Native single-service and transactional lifecycle tests plus graceful-shutdown lease renewal pass. The shared required PostgreSQL script passes Task and Data; Task race tests and vet passed. Active River references remain in Task README, root README and architecture docs, so Task 8 must remove/update them. Listener reconnect and cross-process crash/concurrency tests, broader Task 1 validation, Task 2 listener reconnect/resource tests, and Task 6 concurrent recovery tests remain. Task 8 remains. After a shell command uses PATH=/usr/local/go/bin, gofmt must also use that PATH (gofmt was initially unavailable in default PATH). The worktree is clean no more: inspect current diff before continuing. Continue all tasks to completion; user authorized implementation and tests.
+- `bash task/scripts/test-postgres.sh -count=1 -timeout=180s` — Task, deployment example, and Data passed, including real PostgreSQL atomic claims, concurrent independent stores, recovery contention, listener reconnect/cleanup, transactional notifications, database clock progression inside a transaction, and notification wake-up before a five-second poll.
+- `bash task/scripts/test-postgres.sh -race -count=1 -timeout=300s` — same suites passed under the race detector.
+- `(cd task && go test ./... -count=1 -timeout=180s)` — passed, including subprocess crash recovery, publisher-only behavior, delayed eligibility, shutdown deadline, and compile-checked examples.
+- All seven downstream modules (`core`, `http`, `event`, `admin`, `dashboard`, `data-dashboard`, `schedule`) passed `go test ./... -count=1 -timeout=180s` and `go vet ./...`.
+- `go vet ./...` passed in Data and Task.
+- `go mod tidy` and `go mod tidy -diff` passed in Data and Task.
+- `gofmt` was applied to changed Go files; `git diff --check` passed.
+- `git grep -n 'github.com/riverqueue'` found no River dependency references. Active Task documentation and implementation no longer include River guidance; superseded historical planning links remain intentionally.
+
+## Review notes
+
+- The PostgreSQL notification connection is borrowed from Data's existing GORM pool. Operators must leave pool capacity for it and ordinary work; Task does not tune the pool.
+- `RequireTransaction` can verify a live transaction and matching dialect. GORM does not expose transaction origin, so callers must derive it from the Data database and retain commit/rollback ownership.
+- A process-crash integration test uses a child test process and SQLite file, then waits for natural lease expiry. PostgreSQL separately verifies cross-instance claim and recovery fencing with independent pools.
+- The design/plan do not guarantee exactly-once side effects. Handlers must remain idempotent.
+
+## Next action
+
+Run final formatting/tidy/diff/dependency checks, mark all eight plan tasks complete, commit the final test and progress changes, then report the branch and unmerged status with the option to merge.

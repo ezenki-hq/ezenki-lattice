@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // FindAndUpdate atomically updates at most limit rows matching query and scans
@@ -29,12 +30,20 @@ func FindAndUpdate(query *gorm.DB, destination any, updates map[string]any, limi
 	if len(updates) == 0 {
 		return 0, fmt.Errorf("atomic update requires assignments")
 	}
+	if err := validateAtomicScope(query); err != nil {
+		return 0, err
+	}
 	modelType := rows.Type().Elem()
 	if modelType.Kind() == reflect.Pointer {
 		modelType = modelType.Elem()
 	}
 	if reflect.TypeOf(query.Statement.Model) != modelType && reflect.TypeOf(query.Statement.Model) != reflect.PointerTo(modelType) {
 		return 0, fmt.Errorf("atomic update model and destination types differ")
+	}
+	for key := range updates {
+		if _, err := quotedColumn(query, key); err != nil {
+			return 0, err
+		}
 	}
 	if query.Dialector.Name() == "postgres" {
 		return findAndUpdatePostgres(query, destination, updates, limit)
@@ -43,6 +52,21 @@ func FindAndUpdate(query *gorm.DB, destination any, updates map[string]any, limi
 		return 0, fmt.Errorf("atomic update unsupported for database %q", query.Dialector.Name())
 	}
 	return findAndUpdateSQLite(query, destination, updates, limit)
+}
+
+func validateAtomicScope(query *gorm.DB) error {
+	limit, hasLimit := query.Statement.Clauses["LIMIT"].Expression.(clause.Limit)
+	if (hasLimit && limit.Offset > 0) || len(query.Statement.Joins) > 0 || len(query.Statement.Preloads) > 0 || query.Statement.Clauses["GROUP BY"].Name != "" || query.Statement.Clauses["HAVING"].Name != "" || query.Statement.SQL.Len() > 0 {
+		return fmt.Errorf("atomic operation does not support offsets, joins, preloads, grouping, or raw SQL scopes")
+	}
+	stmt := &gorm.Statement{DB: query}
+	if err := stmt.Parse(query.Statement.Model); err != nil {
+		return err
+	}
+	if len(stmt.Schema.PrimaryFields) != 1 {
+		return fmt.Errorf("atomic operation requires one primary key")
+	}
+	return nil
 }
 
 func quotedColumn(db *gorm.DB, name string) (string, error) {
@@ -76,6 +100,9 @@ func DeleteBatch(query *gorm.DB, limit int) (int64, error) {
 	}
 	if limit == 0 {
 		return 0, nil
+	}
+	if err := validateAtomicScope(query); err != nil {
+		return 0, err
 	}
 	stmt := &gorm.Statement{DB: query}
 	if err := stmt.Parse(query.Statement.Model); err != nil {

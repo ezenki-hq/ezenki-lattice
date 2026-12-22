@@ -84,6 +84,12 @@ func TestExpiredLeaseRecoveryAndRetention(t *testing.T) {
 	if failed.Status != taskFailed || failed.LastError != "execution lease expired" {
 		t.Fatalf("state=%+v", failed)
 	}
+	if owned, err := s.renew(context.Background(), rows[0]); err != nil || owned {
+		t.Fatalf("expired owner renewed: owned=%v err=%v", owned, err)
+	}
+	if owned, err := s.finish(context.Background(), rows[0], nil); err != nil || owned {
+		t.Fatalf("expired owner completed task: owned=%v err=%v", owned, err)
+	}
 	if _, err = db.Model(&taskRecord{}).Where("id = ?", id).Update("finished_at", time.Now().Add(-time.Second)).RowsAffected, nil; err != nil {
 		t.Fatal(err)
 	}
