@@ -55,7 +55,13 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 	} else {
 		return nil, fmt.Errorf("health dashboard requires exactly one Health provider (found %d)", len(providers))
 	}
-	portals := manager.FindModules[dashboard.Module]()
+	portals := make(map[string]dashboard.Module)
+	for candidateKey, host := range manager.FindModules[dashboard.ComponentHost]() {
+		portal, ok := host.(dashboard.Module)
+		if ok {
+			portals[candidateKey] = portal
+		}
+	}
 	if len(portals) != 1 {
 		return nil, fmt.Errorf("health dashboard requires exactly one Dashboard module (found %d)", len(portals))
 	}

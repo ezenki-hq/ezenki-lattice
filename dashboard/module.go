@@ -49,6 +49,10 @@ func New(config Config) (Module, error) {
 
 func (m *module) GetEndpointKeys() []string { return append([]string(nil), m.config.EndpointKeys...) }
 
+// DashboardComponentHost marks this module as the application that mounts
+// discovered component providers.
+func (*module) DashboardComponentHost() {}
+
 func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	providers := manager.FindModules[admin.AdminProvider]()
 	var selected admin.AdminProvider

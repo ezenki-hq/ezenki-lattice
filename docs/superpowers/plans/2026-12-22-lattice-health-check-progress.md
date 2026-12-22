@@ -3,26 +3,18 @@
 ## State
 
 - Design approved by the user on 2026-12-22, including HTTP dependency direction, optional individual GET endpoint, native module probes and dashboard administrator permissions.
-- Implementation plan written in Sol and awaiting user review and manual switch to Luna.
-- No product code has been implemented or tested for this feature.
-- Planning documents were written in the existing `/workspace` checkout; no worktree was created.
-- Plan self-review completed: requirements mapped to Tasks 1–9; interfaces checked across tasks; all five Review Focus cases have explicit tests; native probes, optional HTTP route, dashboard permissions/CSRF and deployment isolation are covered. Documentation-only diff validation passed; no product test results are claimed.
+- Implementation is complete on branch `2026-12-22-lattice-health-check` in the existing `/workspace` checkout; no worktree was created.
+- Tasks 1–9 are implemented. The final composition audit found and fixed structural Dashboard discovery collision when Health HTTP and Dashboard were registered together.
+- Final reviewer found no blocking correctness or authorization defects.
 
-## Remaining implementation
+## Completion summary
 
-- [ ] Task 1: Health discovery and execution.
-- [ ] Task 2: Data probe.
-- [ ] Task 3: Admin and Dashboard probes.
-- [ ] Task 4: Task probe and runtime readiness.
-- [ ] Task 5: HTTP listener probe and readiness.
-- [ ] Task 6: HTTP aggregate and optional individual GET routes.
-- [ ] Task 7: Administrator health dashboard and authorization.
-- [ ] Task 8: Composition, service isolation and documentation.
-- [ ] Task 9: Whole-plan verification and handoff.
-
-## Resume instructions
-
-Read the approved design and implementation plan with this file. After the user approves the plan and switches to Luna, use Superpowers executing-plans, inspect current checkout state, and implement all remaining tasks. Record completed steps, exact verification evidence, commits, and genuine blockers here. Resume unfinished tasks after interruptions; do not treat a phase or context boundary as completion.
+- Three independent modules are present: Health, Health HTTP and Health Dashboard. Health performs static local discovery and on-demand concurrent checks with per-check timeout and caller context handling. HTTP has `GET /health` and startup-optional (default disabled) `GET /health/{module}`. Dashboard checks run only through explicit admin-protected POST actions; GET is list-only.
+- Data, Admin, Dashboard, Task and HTTP expose structural native probes without importing Health or widening their existing module interfaces.
+- Core composition tests cover InitializeOnly, RunOnly and Standard with real native modules and both integrations. Separate service registries are tested as instance local. A Dashboard `ComponentHost` capability prevents unrelated structural HTTP route modules from appearing as Dashboard hosts.
+- Documentation covers module setup/configuration, dependency direction, permissions, endpoint behavior, native probe meanings, service separation and no cross-service aggregation.
+- Browser verification used an ephemeral Core Standard host and Chromium, with no production demo server or frontend assets added. It signed in as Super Admin, opened Health checks, confirmed the initial Not checked state, ran all checks, and observed five healthy module rows. A screenshot was reviewed at `/tmp/lattice-health-dashboard.png`.
+- Browser verification found and fixed a nested `#dashboard-workspace` wrapper in the component template. The component now renders content only and relies on Dashboard's workspace wrapper; the Go integration test asserts exactly one workspace for both full and HTMX responses.
 
 ## Task 1 evidence
 - Branch `2026-12-22-lattice-health-check`; no worktree.
@@ -65,4 +57,16 @@ Read the approved design and implementation plan with this file. After the user 
 ## Task 8 evidence
 - Root README and deployment architecture guide now document the three modules, accepted HTTP dependency direction, five native probe meanings, single-service use, separated API/admin/worker services, and lack of cross-service aggregation.
 - Added a two-registration-map isolation composition test proving instance-local names and unknown remote names. `cd health-dashboard && go test -race ./... && go vet ./... && go mod tidy -diff` passed (Go 1.27.5).
-- Full Core Standard/RunOnly/InitializeOnly composition remains for Task 9 audit; see plan coverage before completion.
+- `TestHealthCompositionInitializeOnly` registers real Data/Admin/Dashboard/Task/HTTP and both integrations under nondefault keys; it confirms exactly the five native module keys, expected InitializeOnly probe state, permission definitions and no runtime listener/publisher readiness.
+- `TestHealthCompositionRunOnlyAndStandard` prepares persistent state, then uses fresh module instances for RunOnly and Standard. It waits for aggregate and single HTTP routes to report healthy, checks all five native probes, and joins shutdown workers.
+- The composition test exposed an ambiguity because Health HTTP structurally satisfied `dashboard.Module`. Dashboard now exposes a narrow `ComponentHost` marker and Health Dashboard selects only that host. Existing Dashboard module interfaces and constructors remain unchanged.
+- `cd health-dashboard && go test -run 'TestHealthComposition' -v ./...` passed after the discovery fix.
+
+## Final verification
+
+- All twelve projects passed `go test ./...`, `go test -race ./...`, and `go vet ./...` after composition additions.
+- `go mod tidy -diff` passed in Health, Health HTTP and Health Dashboard. `gofmt` and `git diff --check` passed for the composition changes.
+- Dashboard and Data Dashboard Go-only consumer scripts passed: embedded Dashboard and Data Dashboard resources are available.
+- After the browser-discovered template fix, `cd health-dashboard && go test -run TestDashboardRequiresPermissionsAndChecksOnlyOnRequest -v ./...` passed; a final full Health Dashboard test/race/vet pass is recorded below.
+- Final post-template `cd health-dashboard && go test ./... && go test -race ./... && go vet ./... && go mod tidy -diff && git diff --check` passed.
+- The fresh final reviewer reported no blocking product or authorization defects. Their test cleanup finding was fixed; RunOnly and Standard composition failure paths now mark lifecycle goroutines joined before deferred cleanup.

@@ -110,8 +110,22 @@ func TestDashboardRequiresPermissionsAndChecksOnlyOnRequest(t *testing.T) {
 	}
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || probe.calls.Load() != 0 || !strings.Contains(string(body), "Run all checks") {
+	if resp.StatusCode != http.StatusOK || probe.calls.Load() != 0 || !strings.Contains(string(body), "Run all checks") || strings.Count(string(body), `id="dashboard-workspace"`) != 1 {
 		t.Fatalf("page status=%d calls=%d", resp.StatusCode, probe.calls.Load())
+	}
+	fragmentRequest, err := http.NewRequest(http.MethodGet, server.URL+"/admin/components/health/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragmentRequest.Header.Set("HX-Request", "true")
+	fragmentResponse, err := client.Do(fragmentRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fragmentBody, _ := io.ReadAll(fragmentResponse.Body)
+	fragmentResponse.Body.Close()
+	if fragmentResponse.StatusCode != http.StatusOK || strings.Count(string(fragmentBody), `id="dashboard-workspace"`) != 1 {
+		t.Fatalf("HTMX fragment status=%d body=%s", fragmentResponse.StatusCode, fragmentBody)
 	}
 	resp, err = client.Get(server.URL + "/admin/overview")
 	if err != nil {
@@ -123,7 +137,7 @@ func TestDashboardRequiresPermissionsAndChecksOnlyOnRequest(t *testing.T) {
 	resp = doForm(t, client, http.MethodPost, server.URL+"/admin/components/health/check", url.Values{"module": {"probe"}, "csrf_token": {token}})
 	body, _ = io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || probe.calls.Load() != 1 || !strings.Contains(string(body), "Unhealthy") || strings.Contains(string(body), "<secret>") {
+	if resp.StatusCode != http.StatusOK || probe.calls.Load() != 1 || !strings.Contains(string(body), "Unhealthy") || strings.Contains(string(body), "<secret>") || strings.Count(string(body), `id="dashboard-workspace"`) != 1 {
 		t.Fatalf("action status=%d calls=%d body=%s", resp.StatusCode, probe.calls.Load(), body)
 	}
 	account, err := identity.CreateAdmin(context.Background(), admin.CreateAdminInput{Email: "limited@example.test", Name: "Limited", Password: "limited password"})

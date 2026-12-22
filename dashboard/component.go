@@ -16,6 +16,13 @@ type ComponentProvider interface {
 	GetDashboardComponents() []Component
 }
 
+// ComponentHost identifies the Dashboard application that mounts components.
+// It disambiguates the host from unrelated HTTP route providers that satisfy
+// the structural Module and HTTPRouteProvider interfaces.
+type ComponentHost interface {
+	DashboardComponentHost()
+}
+
 // Component registers routes on a router scoped to its own namespace.
 type Component interface {
 	ID() string
