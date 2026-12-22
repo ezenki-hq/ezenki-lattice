@@ -39,3 +39,8 @@ Read the approved design and implementation plan with this file. After the user 
 - Focused RED observed missing HealthCheck methods; first Dashboard pass correctly failed because test omitted the selected Admin provider, then the fixture was corrected.
 - `cd admin && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5).
 - `cd dashboard && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5), including examples.
+
+## Task 4 evidence
+- Task health readiness is separate from the existing Run restart guard, becomes true after publishers are ready, and clears on Run exit. The probe performs a bounded read of the task table.
+- `cd task && go test ./... && go test -race ./... && go vet ./...` passed (Go 1.27.5), including examples.
+- Focused lifecycle/storage/cancellation test and README added.
