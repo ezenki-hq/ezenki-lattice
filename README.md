@@ -16,3 +16,5 @@ See [supported deployment architectures](docs/architectures.md) for module lifec
 - [`admin/`](admin/README.md) provides administrator authentication, role-based access control, and event integration. It depends on Core and Data, and optionally uses Event.
 - [`dashboard/`](dashboard/README.md) is an independent server-rendered Admin Dashboard with discoverable components, local embedded frontend assets, and an example application. It reuses Core, HTTP, and Admin.
 - [`data-dashboard/`](data-dashboard/README.md) is an optional Data Explorer component for the existing Admin Dashboard. It discovers Data module models, builds schema-driven record management, and uses the existing Admin permissions.
+
+- [health/](health/README.md) provides instance-local, on-demand module checks. [health-http/](health-http/README.md) exposes aggregate and optional individual GET endpoints; [health-dashboard/](health-dashboard/README.md) adds permission-protected actions to Admin Dashboard.

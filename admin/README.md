@@ -102,3 +102,7 @@ The protected Super Admin role implicitly grants every registered permission, in
 When Event is registered, Admin publishes `admin.created`, `admin.updated`, `admin.deleted`, `admin.login.succeeded`, `admin.login.failed`, `admin.password.changed`, `admin.password.reset`, `admin.token.generated`, `admin.role.created`, `admin.role.updated`, `admin.role.deleted`, `admin.role.assigned`, `admin.role.removed`, `admin.permission.assigned`, and `admin.permission.removed`. Events use the Admin registration key as source and pass through the caller context. Publication is fire-and-forget. Payloads contain safe identifiers and low-cardinality failure reasons, never passwords, hashes, access or continuation tokens, secrets, custom payloads, or extension state. Events do not enforce authentication or authorization.
 
 Lattice modules are trusted application components. AdminProvider does not authorize one module against another. Modules that expose functionality to external users must enforce authentication and authorization. Admin does not include HTTP endpoints, middleware, frontend, audit logging, invitations, password recovery, email, MFA, or external identity providers.
+
+## Health check
+
+Admin implements the structural Lattice health interface. Its on-demand probe reads the protected Super Admin role established during initialization and reports unhealthy when storage, schema, or that role is unavailable. It performs no mutation or authentication.

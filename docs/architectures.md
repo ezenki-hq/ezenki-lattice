@@ -149,3 +149,27 @@ Task uses Data's atomic update, database clock, and notification operations. Pos
 ## In-process schedules
 
 A service that needs scheduled behavior includes the Schedule module in its module map. Register actions statically during Setup; the registering module discovers Schedule and returns its actual key as a dependency. StandardStrategy and RunOnlyStrategy execute schedules. InitializeOnlyStrategy performs no scheduling because it does not enter Run. Each service runs its own copy of its registered schedules independently, so identical schedules in multiple services execute once per service without distributed coordination. See the [Schedule guide](../schedule/README.md) for duration, cron, custom action, concurrency, and shutdown examples.
+
+## On-demand health checks
+
+A Health module discovers local modules implementing HealthCheckable during Setup and stores their Lattice registration keys. CheckAll runs concurrently; Check runs one named module; List performs no checks. Checks receive the caller context and may receive an independent timeout. Empty registries are healthy. Each process discovers only its own registration map, so deployments do not aggregate remote services.
+
+```go
+checks, err := health.New(health.Config{Timeout: 2 * time.Second})
+if err != nil { return err }
+modules := map[string]core.Module{
+    "database": store,
+    "workers": worker,
+    "health": checks,
+}
+if err := core.RunLattice(ctx, modules, core.RunOnlyStrategy); err != nil { return err }
+results := checks.CheckAll(ctx)
+```
+
+Data pings its configured SQL pool. Task checks active runtime readiness and reads its Data-managed task table. HTTP reports local listener lifecycle state. Admin checks the initialized protected Super Admin role. Dashboard checks that setup built its handler and selected Admin. These checks do not migrate, mutate state, authenticate users, or recursively invoke other checks. Event and Schedule expose no independent read-only resource probe.
+
+Health HTTP depends on Health and implements HTTP's route provider interface. HTTP discovers that provider and declares the provider dependency; Health HTTP does not declare HTTP as a lifecycle dependency. GET /health always checks all local modules. GET /health/{module} is disabled by default and can be enabled at startup. Both return only healthy or unhealthy; unknown individual names return 404.
+
+Health Dashboard independently depends on Health and Dashboard. Its GET page lists module names without executing checks. Authenticated administrators with health-dashboard.read can view it; explicitly submitted POST actions require both health-dashboard.read and health-dashboard.run, plus Dashboard's CSRF check. No dashboard page-load polling is performed.
+
+In a single service, register Health with whichever local modules should be checked. Add Health HTTP and Health Dashboard independently when their surfaces are needed. In a multi-service deployment, register only local modules in each process: an API can host Health HTTP, an administrator service can host Health Dashboard, and a worker can call Health programmatically. No process reaches across services. Initialization-only strategy may register the dashboard permission definitions but does not run checks, bind HTTP, or start Task.

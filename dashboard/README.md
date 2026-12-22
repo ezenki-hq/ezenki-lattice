@@ -169,3 +169,7 @@ npm run test:browser
 ```
 
 `@sparticuz/chromium` supplies a local Chromium binary and its Linux libraries for restricted development containers. The suite checks login, full and HTMX navigation, browser history, account/role operations, password/profile flows, dialog/dropdown/sidebar focus behavior, expiry/deactivation, external requests and browser errors. Run `./scripts/verify-go-only.sh` separately to build and run a temporary consumer with Node tools absent from PATH.
+
+## Health check
+
+Dashboard implements the structural Lattice health interface and reports whether Setup built an active request handler with an Admin provider. This is a local setup-readiness signal; it does not test logins or aggregate component checks.
