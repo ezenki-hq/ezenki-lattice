@@ -2,6 +2,8 @@ package task
 
 import (
 	"context"
+	"encoding/json"
+	"gorm.io/gorm"
 	"sync"
 )
 
@@ -15,19 +17,23 @@ type publishRequest struct {
 
 // TaskPublisher is a module-scoped capability assigned by Task during Setup.
 type TaskPublisher struct {
-	requests chan publishRequest
-	ready    chan struct{}
-	stopping chan struct{}
-	drained  chan struct{}
-	mu       sync.Mutex
-	stopped  bool
-	stopErr  error
-	senders  sync.WaitGroup
-	stopOnce sync.Once
+	requests   chan publishRequest
+	ready      chan struct{}
+	stopping   chan struct{}
+	drained    chan struct{}
+	mu         sync.Mutex
+	stopped    bool
+	stopErr    error
+	senders    sync.WaitGroup
+	stopOnce   sync.Once
+	lifeCtx    context.Context
+	lifeCancel context.CancelFunc
+	txInsert   txInsertTaskFunc
 }
 
 func newTaskPublisher() *TaskPublisher {
-	return &TaskPublisher{requests: make(chan publishRequest, 64), ready: make(chan struct{}), stopping: make(chan struct{}), drained: make(chan struct{})}
+	lifeCtx, lifeCancel := context.WithCancel(context.Background())
+	return &TaskPublisher{requests: make(chan publishRequest, 64), ready: make(chan struct{}), stopping: make(chan struct{}), drained: make(chan struct{}), lifeCtx: lifeCtx, lifeCancel: lifeCancel}
 }
 func (p *TaskPublisher) markReady() {
 	p.mu.Lock()
@@ -45,6 +51,7 @@ func (p *TaskPublisher) stopAdmissions(cause error) {
 		p.mu.Lock()
 		p.stopped = true
 		p.stopErr = cause
+		p.lifeCancel()
 		close(p.stopping)
 		p.mu.Unlock()
 		p.senders.Wait()
@@ -155,4 +162,45 @@ func (p *TaskPublisher) PublishAsync(ctx context.Context, taskType string, paylo
 		p.senders.Done()
 		return p.stopError()
 	}
+}
+
+type txInsertTaskFunc func(context.Context, *gorm.DB, string, json.RawMessage, TaskOptions) (int64, error)
+
+// PublishTx inserts a task inside the caller's live Data transaction. The caller
+// owns commit or rollback; success does not mean the transaction has committed.
+func (p *TaskPublisher) PublishTx(ctx context.Context, tx *gorm.DB, taskType string, payload any, options *TaskOptions) (int64, error) {
+	if !p.usable() || p.txInsert == nil {
+		return 0, ErrNotReady
+	}
+	if ctx == nil || tx == nil {
+		return 0, ErrInvalidInput
+	}
+	encoded, opts, err := snapshotTask(taskType, payload, options)
+	if err != nil {
+		return 0, err
+	}
+	if err = ctx.Err(); err != nil {
+		return 0, err
+	}
+	select {
+	case <-p.ready:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case <-p.stopping:
+		return 0, p.stopError()
+	}
+	if !p.admit() {
+		return 0, p.stopError()
+	}
+	defer p.senders.Done()
+	result := make(chan PublishResult, 1)
+	insertCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(context.Background(), func() {})
+	_ = stop
+	// Stop admissions joins this synchronous operation; its caller context remains authoritative.
+	id, err := p.txInsert(insertCtx, tx, taskType, encoded, opts)
+	cancel()
+	result <- PublishResult{TaskID: id, Error: err}
+	published := <-result
+	return published.TaskID, published.Error
 }
