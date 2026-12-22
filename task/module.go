@@ -19,15 +19,16 @@ type Module interface {
 	core.RunModule
 }
 type module struct {
-	config     Config
-	mu         sync.Mutex
-	setup      bool
-	run        bool
-	db         *gorm.DB
-	providers  map[string]TaskProvider
-	publishers map[string]*TaskPublisher
-	native     *taskStore
-	insert     insertTaskFunc
+	config      Config
+	mu          sync.Mutex
+	setup       bool
+	run         bool
+	healthReady bool
+	db          *gorm.DB
+	providers   map[string]TaskProvider
+	publishers  map[string]*TaskPublisher
+	native      *taskStore
+	insert      insertTaskFunc
 }
 
 func New(config Config) (Module, error) {

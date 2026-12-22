@@ -78,3 +78,7 @@ go vet ./...
 The PostgreSQL script runs Data and Task tests against a disposable PostgreSQL 18 container. `LATTICE_TASK_POSTGRES_URL` can target an existing test database; `LATTICE_TASK_REQUIRE_POSTGRES=1` fails when it is missing.
 
 See [Lattice architecture](../docs/architectures.md) for lifecycle strategy guidance.
+
+## Health check
+
+The Task module implements the structural Lattice health interface. It reports healthy only while its Run lifecycle is active and its Data-managed task table is readable. Publisher-only services use the same signal; notification fallback to polling remains healthy. The probe performs a bounded read and does not publish, claim, execute, recover, clean up, or migrate tasks. Health checks are on demand through the separate Health module.
