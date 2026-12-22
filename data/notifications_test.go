@@ -204,6 +204,13 @@ func TestPostgresSubscriptionCloseReleasesOnlyConnection(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("listener did not release pool connection")
 	}
+	var listening int
+	if err = db.Raw("SELECT count(*) FROM pg_listening_channels() WHERE pg_listening_channels = ?", "task_close_pool_test").Scan(&listening).Error; err != nil {
+		t.Fatal(err)
+	}
+	if listening != 0 {
+		t.Fatalf("listener left pooled session subscribed: count=%d", listening)
+	}
 }
 
 func TestPostgresListenerCancellationWhileWaitingForPool(t *testing.T) {

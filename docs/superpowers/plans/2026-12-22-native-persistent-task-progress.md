@@ -41,7 +41,7 @@ Task handlers have at-least-once execution semantics. The Task guide documents i
 Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_REQUIRE_POSTGRES=1`; it runs both Task and Data against a disposable PostgreSQL 18 container, so PostgreSQL checks were not skipped.
 
 - `bash task/scripts/test-postgres.sh -count=1 -timeout=180s` — Task, deployment example, and Data passed, including real PostgreSQL atomic claims, concurrent independent stores, recovery contention, listener reconnect/cleanup, transactional notifications, database clock progression inside a transaction, and notification wake-up before a five-second poll.
-- `bash task/scripts/test-postgres.sh -race -count=1 -timeout=300s` — same suites passed under the race detector.
+- `bash task/scripts/test-postgres.sh -race -count=1 -timeout=300s` — same suites passed under the race detector. The listener-close test checks `pg_listening_channels()` on the reused one-connection pool and confirms `UNLISTEN` state does not leak.
 - `(cd task && go test ./... -count=1 -timeout=180s)` — passed, including subprocess crash recovery, publisher-only behavior, delayed eligibility, shutdown deadline, and compile-checked examples.
 - All seven downstream modules (`core`, `http`, `event`, `admin`, `dashboard`, `data-dashboard`, `schedule`) passed `go test ./... -count=1 -timeout=180s` and `go vet ./...`.
 - `go vet ./...` passed in Data and Task.
@@ -61,4 +61,5 @@ Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_R
 - All eight approved plan tasks and their design requirements were audited against the source/test map above.
 - Final PostgreSQL-required normal and race runs passed after the last source changes. Formatting, Data/Task vet and tidy checks, downstream tests/vet, dependency scan, and diff checks passed.
 - Final verification additions are committed as `edd6460 test(task): complete native persistence verification`; the earlier implementation commits remain on the same branch.
+- The final listener-session assertion was added after that commit and is being recorded in the follow-up verification commit.
 - The branch is not merged. It is in the shared `/workspace` checkout rather than a worktree.
