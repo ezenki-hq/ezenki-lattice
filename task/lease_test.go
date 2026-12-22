@@ -99,6 +99,47 @@ func TestExpiredLeaseRecoveryAndRetention(t *testing.T) {
 	}
 }
 
+func TestRetentionOptionalAndBoundedAcrossTerminalStatuses(t *testing.T) {
+	s, db := testStore(t)
+	old := time.Now().Add(-2 * time.Hour)
+	rows := []taskRecord{
+		{Module: "orders", Type: "completed", Payload: json.RawMessage(`null`), Status: taskCompleted, NextEligibleAt: old, FinishedAt: &old},
+		{Module: "orders", Type: "failed", Payload: json.RawMessage(`null`), Status: taskFailed, NextEligibleAt: old, FinishedAt: &old},
+		{Module: "orders", Type: "pending", Payload: json.RawMessage(`null`), Status: taskPending, NextEligibleAt: time.Now()},
+	}
+	if err := db.Create(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := s.cleanup(context.Background(), 10)
+	if err != nil || deleted != 0 {
+		t.Fatalf("disabled retention deleted=%d err=%v", deleted, err)
+	}
+	s.config.CompletedRetention = time.Hour
+	s.config.FailedRetention = time.Hour
+	deleted, err = s.cleanup(context.Background(), 1)
+	if err != nil || deleted != 1 {
+		t.Fatalf("bounded cleanup deleted=%d err=%v", deleted, err)
+	}
+	var terminal int64
+	if err = db.Model(&taskRecord{}).Where("status IN ?", []string{taskCompleted, taskFailed}).Count(&terminal).Error; err != nil {
+		t.Fatal(err)
+	}
+	if terminal != 1 {
+		t.Fatalf("bounded cleanup left %d terminal records, want 1", terminal)
+	}
+	deleted, err = s.cleanup(context.Background(), 10)
+	if err != nil || deleted != 1 {
+		t.Fatalf("second cleanup deleted=%d err=%v", deleted, err)
+	}
+	var pending int64
+	if err = db.Model(&taskRecord{}).Where("status = ?", taskPending).Count(&pending).Error; err != nil {
+		t.Fatal(err)
+	}
+	if pending != 1 {
+		t.Fatalf("cleanup deleted pending record: remaining=%d", pending)
+	}
+}
+
 func TestConcurrentRecoveryOnlyTransitionsOnce(t *testing.T) {
 	s, db := testStore(t)
 	id, err := s.insert(context.Background(), "orders", "abandoned", json.RawMessage(`null`), TaskOptions{MaxAttempts: 2, Priority: 1, RetryDelays: []time.Duration{time.Second}})

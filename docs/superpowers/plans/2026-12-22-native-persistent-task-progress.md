@@ -29,7 +29,7 @@ Updated: 2026-12-22. All eight implementation tasks are complete; the current ve
 | Persistent task fields, attempts/retries/delay, claim routing and tokens | `task/record.go`, `task/store.go`, `task/retry.go`, `task/config.go` | `task/store_test.go`, `task/retry_test.go`, `task/config_test.go` |
 | Confirmation, fire-and-forget, caller-owned transactions, module-only publishing | `task/publisher.go`, `task/publishing.go`, `task/module.go` | `task/publisher_test.go`, `task/transaction_test.go`, `task/integration_test.go` |
 | Task-wide capacity and only local provider claims | `task/executor.go` | `task/executor_test.go`, PostgreSQL concurrent service test in `task/store_test.go` |
-| Renewable lease, lost-owner cancellation, fenced result, retry recovery and retention | `task/lease.go`, `task/maintenance.go`, `task/store.go` | `task/lease_test.go`, `task/crash_test.go`, PostgreSQL concurrent recovery test |
+| Renewable lease, lost-owner cancellation, fenced result, retry recovery and retention | `task/lease.go`, `task/maintenance.go`, `task/store.go` | `task/lease_test.go`, including optional and bounded cleanup for both terminal states; `task/crash_test.go`, PostgreSQL concurrent recovery test |
 | Initialize-only, run-only, single service, publisher-only, graceful and forced shutdown | `task/module.go`, `task/lifecycle.go` | `task/lifecycle_test.go`, `task/integration_test.go` |
 | PostgreSQL committed destination wake-up before fallback poll | `data/notifications_postgres.go`, `task/lifecycle.go` | `TestPostgresNotificationWakesTaskBeforePolling` in `task/store_test.go` |
 | Public guidance and executable API examples | Data/Task READMEs, root README, `docs/architectures.md`, deployment example | `task/examples_test.go`, `task/examples/deployment/main_test.go` |
@@ -42,6 +42,7 @@ Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_R
 
 - `bash task/scripts/test-postgres.sh -count=1 -timeout=180s` — Task, deployment example, and Data passed, including real PostgreSQL atomic claims, concurrent independent stores, recovery contention, listener reconnect/cleanup, transactional notifications, database clock progression inside a transaction, and notification wake-up before a five-second poll.
 - `bash task/scripts/test-postgres.sh -race -count=1 -timeout=300s` — same suites passed under the race detector. The listener-close test checks `pg_listening_channels()` on the reused one-connection pool and confirms `UNLISTEN` state does not leak.
+- `task/lease_test.go` verifies no retention when disabled, cleanup of completed and failed records when enabled, total batch bounds, and preservation of pending records.
 - `(cd task && go test ./... -count=1 -timeout=180s)` — passed, including subprocess crash recovery, publisher-only behavior, delayed eligibility, shutdown deadline, and compile-checked examples.
 - All seven downstream modules (`core`, `http`, `event`, `admin`, `dashboard`, `data-dashboard`, `schedule`) passed `go test ./... -count=1 -timeout=180s` and `go vet ./...`.
 - `go vet ./...` passed in Data and Task.
@@ -61,5 +62,5 @@ Commands use `/usr/local/go/bin` on PATH. PostgreSQL script sets `LATTICE_TASK_R
 - All eight approved plan tasks and their design requirements were audited against the source/test map above.
 - Final PostgreSQL-required normal and race runs passed after the last source changes. Formatting, Data/Task vet and tidy checks, downstream tests/vet, dependency scan, and diff checks passed.
 - Final verification additions are committed as `edd6460 test(task): complete native persistence verification`; the earlier implementation commits remain on the same branch.
-- The final listener-session assertion was added after that commit and is being recorded in the follow-up verification commit.
+- Final review tests for listener session cleanup and complete retention behavior were added in follow-up verification commits.
 - The branch is not merged. It is in the shared `/workspace` checkout rather than a worktree.
