@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -52,7 +53,10 @@ type listenerPlan struct {
 	providers []providerRegistration
 }
 
-type module struct{ config Config }
+type module struct {
+	config  Config
+	healthy atomic.Bool
+}
 
 func (m *module) Setup(_ context.Context, manager *core.ModuleManager, _ string) ([]string, error) {
 	return resolveListenerDependencies(m.config, manager.FindModules[HTTPRouteProvider]())
@@ -169,5 +173,8 @@ func (m *module) Run(ctx context.Context, manager *core.ModuleManager, _ string)
 		}
 		bound = append(bound, boundListener{address: plan.address, server: newServer(plan), listener: listener, shutdownTimeout: plan.config.ShutdownTimeout})
 	}
+	m.healthy.Store(len(bound) > 0)
+	stop := context.AfterFunc(ctx, func() { m.healthy.Store(false) })
+	defer func() { stop(); m.healthy.Store(false) }()
 	return runServers(ctx, bound)
 }

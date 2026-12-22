@@ -180,3 +180,7 @@ func main() {
     }
 }
 ```
+
+## Health check
+
+HTTP implements the structural Lattice health interface. It reports healthy after every configured listener has bound and while the server is active. It becomes unhealthy as soon as the Run context is canceled, before graceful shutdown finishes. A setup-only HTTP module or configuration with no bound listeners is unhealthy. This is a local listener lifecycle signal, not a loopback request or external reachability guarantee. HTTP health endpoints are provided separately by the Health HTTP integration.
