@@ -79,7 +79,7 @@ func (p *TaskPublisher) admit() bool {
 	return true
 }
 
-// Publish waits until River confirms persistence and returns the persisted task ID.
+// Publish waits until Data confirms task persistence and returns the task ID.
 func (p *TaskPublisher) Publish(ctx context.Context, taskType string, payload any, options *TaskOptions) (int64, error) {
 	if !p.usable() {
 		return 0, ErrNotReady

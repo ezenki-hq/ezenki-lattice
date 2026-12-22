@@ -51,19 +51,24 @@ func (s *taskStore) cleanup(ctx context.Context, limit int) (int64, error) {
 		return 0, err
 	}
 	var deleted int64
+	remaining := limit
 	for _, policy := range []struct {
 		status    string
 		retention int64
 	}{{taskCompleted, int64(s.config.CompletedRetention)}, {taskFailed, int64(s.config.FailedRetention)}} {
+		if remaining <= 0 {
+			break
+		}
 		if policy.retention <= 0 {
 			continue
 		}
 		cutoff := now.Add(-time.Duration(policy.retention))
-		n, e := data.DeleteBatch(s.db.WithContext(ctx).Model(&taskRecord{}).Where("status = ? AND finished_at < ?", policy.status, cutoff).Order("finished_at ASC, id ASC"), limit)
+		n, e := data.DeleteBatch(s.db.WithContext(ctx).Model(&taskRecord{}).Where("status = ? AND finished_at < ?", policy.status, cutoff).Order("finished_at ASC, id ASC"), remaining)
 		if e != nil {
 			return deleted, e
 		}
 		deleted += n
+		remaining -= int(n)
 	}
 	return deleted, nil
 }

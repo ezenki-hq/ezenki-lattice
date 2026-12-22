@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 )
@@ -89,5 +90,58 @@ func TestExpiredLeaseRecoveryAndRetention(t *testing.T) {
 	deleted, err := s.cleanup(context.Background(), 1)
 	if err != nil || deleted != 1 {
 		t.Fatalf("deleted=%d err=%v", deleted, err)
+	}
+}
+
+func TestConcurrentRecoveryOnlyTransitionsOnce(t *testing.T) {
+	s, db := testStore(t)
+	id, err := s.insert(context.Background(), "orders", "abandoned", json.RawMessage(`null`), TaskOptions{MaxAttempts: 2, Priority: 1, RetryDelays: []time.Duration{time.Second}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.claim(context.Background(), []string{"orders"}, 1)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("claim err=%v", err)
+	}
+	if err = db.Model(&taskRecord{}).Where("id = ?", id).Update("lease_expires_at", time.Now().Add(-time.Second)).Error; err != nil {
+		t.Fatal(err)
+	}
+	store2, err := newTaskStore(db, s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan int64, 2)
+	errs := make(chan error, 2)
+	for _, store := range []*taskStore{s, store2} {
+		wg.Add(1)
+		go func(st *taskStore) {
+			defer wg.Done()
+			n, e := st.recoverExpired(context.Background(), []string{"orders"}, 10)
+			results <- n
+			errs <- e
+		}(store)
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	var recovered int64
+	for n := range results {
+		recovered += n
+	}
+	for e := range errs {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	if recovered != 1 {
+		t.Fatalf("total recovered=%d", recovered)
+	}
+	var got taskRecord
+	if err = db.First(&got, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != taskPending || got.LastError != "execution lease expired" {
+		t.Fatalf("state=%+v", got)
 	}
 }

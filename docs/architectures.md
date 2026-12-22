@@ -132,20 +132,18 @@ An initialization context cancellation is an error, and initialization-only mode
 
 ## Persistent tasks
 
-Register the Data and Task modules in each process. Task depends on Data for the shared database. The one-shot initialization service runs both with `core.InitializeOnlyStrategy`; runtime publisher and executor services run `core.RunOnlyStrategy`. Publishers register their owning provider under a stable module key even when they do not execute jobs. Executors listen only to locally registered provider queues. A single service can use StandardStrategy with listening enabled.
+Register Data and Task in each process. Task registers its internal model during Setup; Data migrates it during Initialize. Use InitializeOnlyStrategy for the one-shot initialization service and RunOnlyStrategy for publisher and executor services. Publishers register the owner provider under its stable module key even when `Listen` is false. Executors claim only locally registered module keys from the shared Data database. A single service uses StandardStrategy with listening enabled.
 
 ```go
-// Initialization process: prepares River's tables and returns.
+// Initialize Data-managed task records once before run-only services.
 core.RunLattice(ctx, map[string]core.Module{"data": store, "task": taskModule}, core.InitializeOnlyStrategy)
 
-// Publisher process: same stable "orders" provider key, no local execution.
+// Publisher and executor keep the same stable provider key.
 core.RunLattice(ctx, map[string]core.Module{"data": store, "task": publishTasks, "orders": orders}, core.RunOnlyStrategy)
-
-// Executor process: listens to its locally registered owner queue.
 core.RunLattice(ctx, map[string]core.Module{"data": store, "task": executeTasks, "orders": orders}, core.RunOnlyStrategy)
 ```
 
-See the [Task guide](../task/README.md) for River migrations, database requirements, retry-safe handlers, publishing semantics, executable role examples, and instructions for indexing Lattice and the resolved River source with jCodeMunch.
+Task uses Data's atomic update, database clock, and notification operations. PostgreSQL services use transactional LISTEN/NOTIFY wake-ups with polling fallback; SQLite uses polling. Claims are capacity-limited per Task instance and protected across services by the database. Execution is at least once, so handlers must be idempotent and honor cancellation. See the [Task guide](../task/README.md) for transactional publishing, retries, leases, retention, and database configuration.
 
 
 ## In-process schedules
