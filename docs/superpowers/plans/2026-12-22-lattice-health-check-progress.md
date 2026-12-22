@@ -1,0 +1,25 @@
+# Lattice health checks progress
+
+## State
+
+- Design approved by the user on 2026-12-22, including HTTP dependency direction, optional individual GET endpoint, native module probes and dashboard administrator permissions.
+- Implementation plan written in Sol and awaiting user review and manual switch to Luna.
+- No product code has been implemented or tested for this feature.
+- Planning documents were written in the existing `/workspace` checkout; no worktree was created.
+- Plan self-review completed: requirements mapped to Tasks 1–9; interfaces checked across tasks; all five Review Focus cases have explicit tests; native probes, optional HTTP route, dashboard permissions/CSRF and deployment isolation are covered. Documentation-only diff validation passed; no product test results are claimed.
+
+## Remaining implementation
+
+- [ ] Task 1: Health discovery and execution.
+- [ ] Task 2: Data probe.
+- [ ] Task 3: Admin and Dashboard probes.
+- [ ] Task 4: Task probe and runtime readiness.
+- [ ] Task 5: HTTP listener probe and readiness.
+- [ ] Task 6: HTTP aggregate and optional individual GET routes.
+- [ ] Task 7: Administrator health dashboard and authorization.
+- [ ] Task 8: Composition, service isolation and documentation.
+- [ ] Task 9: Whole-plan verification and handoff.
+
+## Resume instructions
+
+Read the approved design and implementation plan with this file. After the user approves the plan and switches to Luna, use Superpowers executing-plans, inspect current checkout state, and implement all remaining tasks. Record completed steps, exact verification evidence, commits, and genuine blockers here. Resume unfinished tasks after interruptions; do not treat a phase or context boundary as completion.

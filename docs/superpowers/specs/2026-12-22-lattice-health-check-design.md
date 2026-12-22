@@ -1,6 +1,6 @@
 # Lattice health checks design
 
-Status: proposed for user approval. Sol performs design and planning; implementation starts only after the user approves the implementation plan and switches to Luna.
+Status: approved by the user on 2026-12-22, including the optional individual GET endpoint, native module checks, and administrator permissions on dashboard routes. Sol performs design and planning; implementation starts only after the user approves the implementation plan and switches to Luna.
 
 Builder review completed on 2026-12-22: no important unanswered questions identified. The subsequent user-requested HTTP amendment adds GET /health/{module}, configurable at startup; its routing, response, test, and documentation requirements are included below.
 
