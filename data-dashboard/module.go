@@ -85,7 +85,15 @@ func (m *module) Setup(_ context.Context, manager *core.ModuleManager, key strin
 			selected = provider
 		}
 	}
-	portals := manager.FindModules[dashboard.Module]()
+	// HTTP route providers also satisfy dashboard.Module structurally, so select
+	// the explicit dashboard host marker to avoid matching Health HTTP or app routes.
+	portals := make(map[string]dashboard.Module)
+	for candidateKey, host := range manager.FindModules[dashboard.ComponentHost]() {
+		portal, ok := host.(dashboard.Module)
+		if ok {
+			portals[candidateKey] = portal
+		}
+	}
 	if len(portals) != 1 {
 		return nil, fmt.Errorf("data dashboard requires exactly one Dashboard module (found %d)", len(portals))
 	}

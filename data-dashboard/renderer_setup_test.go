@@ -34,6 +34,7 @@ func (setupRenderer) Parse(_ context.Context, in FieldInput) (any, error)      {
 
 type dashboardFixture struct{}
 
+func (dashboardFixture) DashboardComponentHost() {}
 func (dashboardFixture) Run(ctx context.Context, _ *core.ModuleManager, _ string) error {
 	<-ctx.Done()
 	return nil

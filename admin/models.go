@@ -71,8 +71,8 @@ type AdminAuthAttempt struct {
 	TokenHash           string      `gorm:"size:64;not null;uniqueIndex"`
 	PipelineFingerprint string      `gorm:"size:64;not null"`
 	Step                int         `gorm:"not null"`
-	State               []byte      `gorm:"type:blob"`
-	Payload             []byte      `gorm:"type:blob"`
+	State               []byte      `gorm:"type:bytea"`
+	Payload             []byte      `gorm:"type:bytea"`
 	CreatedAt           time.Time   `gorm:"not null"`
 	ExpiresAt           time.Time   `gorm:"not null;index"`
 	Admin               adminRecord `gorm:"foreignKey:AdminID;references:ID;constraint:OnDelete:CASCADE"`
