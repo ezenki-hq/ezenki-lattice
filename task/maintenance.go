@@ -11,7 +11,7 @@ func (s *taskStore) recoverExpired(ctx context.Context, owners []string, limit i
 	if limit <= 0 || len(owners) == 0 {
 		return 0, nil
 	}
-	now, err := data.DatabaseTime(ctx, s.db)
+	now, err := data.DatabaseNow(s.db)
 	if err != nil {
 		return 0, err
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ezenki-hq/ezenki-lattice/data"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -73,10 +74,33 @@ func TestProcessCrashRecoversExpiredTask(t *testing.T) {
 	if err = cmd.Wait(); err == nil {
 		t.Fatal("crashed child unexpectedly exited successfully")
 	}
-	time.Sleep(150 * time.Millisecond)
-	n, err := store.recoverExpired(context.Background(), []string{"crash-owner"}, 10)
+	ctx := context.Background()
+	expiryDeadline := time.Now().Add(5 * time.Second)
+	for {
+		var record taskRecord
+		if err = db.Where("module = ?", "crash-owner").First(&record).Error; err != nil {
+			t.Fatal(err)
+		}
+		databaseNow, clockErr := data.DatabaseTime(ctx, db)
+		if clockErr != nil {
+			t.Fatal(clockErr)
+		}
+		if record.LeaseExpiresAt == nil {
+			t.Fatalf("crashed task has no lease expiry: %+v", record)
+		}
+		if !record.LeaseExpiresAt.After(databaseNow) {
+			break
+		}
+		if time.Now().After(expiryDeadline) {
+			t.Fatalf("task lease did not expire: lease_expires_at=%s database_now=%s", record.LeaseExpiresAt.Format(time.RFC3339Nano), databaseNow.Format(time.RFC3339Nano))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	n, err := store.recoverExpired(ctx, []string{"crash-owner"}, 10)
 	if err != nil || n != 1 {
-		t.Fatalf("recovered=%d err=%v", n, err)
+		var current taskRecord
+		_ = db.Where("module = ?", "crash-owner").First(&current).Error
+		t.Fatalf("recovered=%d err=%v task=%+v", n, err, current)
 	}
 	var record taskRecord
 	if err = db.Where("module = ?", "crash-owner").First(&record).Error; err != nil {
