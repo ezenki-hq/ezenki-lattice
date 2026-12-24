@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_USER: lattice
+      POSTGRES_PASSWORD: lattice
+      POSTGRES_DB: lattice
+    volumes:
+      - example-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lattice -d lattice"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: examples/all-modules/Dockerfile
+    environment:
+      LATTICE_DATABASE_URL: postgres://lattice:lattice@postgres:5432/lattice?sslmode=disable
+      LATTICE_ADMIN_EMAIL: admin@example.test
+      LATTICE_ADMIN_PASSWORD: admin12345
+      LATTICE_JWT_SECRET: local-example-jwt-signing-secret-32
+      LATTICE_CSRF_KEY: 0123456789abcdef0123456789abcdef
+      LATTICE_DATA_DASHBOARD_KEY: fedcba9876543210fedcba9876543210
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  example-postgres:
